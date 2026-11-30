@@ -509,7 +509,7 @@ button.hm-n:hover{border-color:#C9CED6}
 .hm-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--lateSoft);color:#9A3412;white-space:nowrap;flex-shrink:0} .hm-pill.b{background:var(--okSoft);color:var(--ok)} .hm-pill.g{background:#E9ECF1;color:var(--sub)}
 .hm-s{font-size:12px;color:var(--mute);font-weight:600}
 @media (max-width:1199px){ .hm-nums{grid-template-columns:repeat(4,minmax(0,1fr))} }
-@media (max-width:899px){ .hm-g3,.hm-g2{grid-template-columns:minmax(0,1fr)} .hm-greet h1{font-size:19px} .hc-big{font-size:24px} .hm-li.st{flex-wrap:wrap} .hm-li.st .r{margin-left:0;width:100%;justify-content:flex-start} .hm-n{padding:6px 8px} .hm-n .l{font-size:11px} }
+@media (max-width:899px){ .hm-g3,.hm-g2{grid-template-columns:minmax(0,1fr)} .hm-greet h1{font-size:19px} .hc-big{font-size:24px} .hm-li.hm-st{flex-wrap:wrap} .hm-li.hm-st .r{margin-left:0;width:100%;justify-content:flex-start} .hm-n{padding:6px 8px} .hm-n .l{font-size:11px} }
 </style>
 </head>
 <body>
@@ -4228,8 +4228,8 @@ button.hm-n:hover{border-color:#C9CED6}
         const need = part.filter(m => m.diary || m.duty !== '휴무'), done = part.filter(m => m.diary);
         todo.push(`<div class="hc ${st === 'todo' ? 'todo' : st === 'done' ? 'done' : ''}"><div class="hc-t">내 업무일지 ${hmLink('diary', '업무일지')}</div>
           <div class="hc-big">${{ none: '명단에 없음', done: '작성 완료', off: '휴무', todo: '미작성' }[st]}</div>
-          <div class="hm-s">${me && me.in_board ? `${esc(me.part)} ${need.length}명 중 ${done.length}명 작성` : st === 'none' ? '관리자가 업무일지 명단에 넣으면 쓸 수 있어요.' : ''}${me?.diary ? ' · ' + esc(dyTime(me.diary.updated_at)) + ' 저장' : ''}</div>
-          ${st === 'none' ? '' : `<div class="hc-acts"><button type="button" class="${st === 'done' ? 'btn-line' : 'btn-dark'}" ${hmGo('diary')}>${st === 'done' ? '일지 고치기' : '오늘 일지 쓰기'}</button></div>`}</div>`);
+          <div class="hm-s">${st === 'off' ? '오늘은 쓰지 않아도 돼요. · ' : ''}${me && me.in_board ? (need.length ? `${esc(me.part)} 근무 ${need.length}명 중 ${done.length}명 작성` : `${esc(me.part)} 오늘 모두 휴무`) : st === 'none' ? '관리자가 업무일지 명단에 넣으면 쓸 수 있어요.' : ''}${me?.diary ? ' · ' + esc(dyTime(me.diary.updated_at)) + ' 저장' : ''}</div>
+          ${st === 'none' ? '' : st === 'off' ? `<div class="hc-acts"><button type="button" class="hm-go" ${hmGo('diary')}>현황판 보기 ›</button></div>` : `<div class="hc-acts"><button type="button" class="${st === 'done' ? 'btn-line' : 'btn-dark'}" ${hmGo('diary')}>${st === 'done' ? '일지 고치기' : '오늘 일지 쓰기'}</button></div>`}</div>`);
         const myPart = me ? me.part : 'all', kinds = { day: ['당일', 'b'], week: ['주간', 'g'], month: ['월간', 'g'] };
         const ns = (D.notices || []).filter(x => x.part === '전체' || myPart === 'all' || x.part === myPart || !D.me.member);
         todo.push(`<div class="hc"><div class="hc-t">부원장 전달사항 ${hmLink('diary', '더 보기')}</div>${ns.length ? ns.sort((a, b) => ['day', 'week', 'month'].indexOf(a.kind) - ['day', 'week', 'month'].indexOf(b.kind)).slice(0, 5)
@@ -4248,7 +4248,9 @@ button.hm-n:hover{border-color:#C9CED6}
       return { t: c.targets.length ? `대상 ${c.targets.length}명 · 아직 발송 안 함` : '보낼 학생 없음', k: c.targets.length ? '' : 'g', n: c.targets.length };
     };
     const rounds = ROUNDS.map(R => ({ R, x: smsRound(R) }));
-    const unsent = rounds.reduce((a, r) => a + (r.x && !r.x.sent && r.x.n ? r.x.n : 0), 0);
+    const curR = [...ROUNDS].reverse().find(R => R - 1 <= open);          // 지금 보낼 차수 (시간이 지난 마지막 차수)
+    const curX = curR ? (rounds.find(r => r.R === curR) || {}).x : null;
+    const unsent = curX ? (curX.sent ? 0 : curX.n || 0) : 0;
     const sleepWarn = H.sleep ? live.filter(r => hmSleepN(r.id) >= 3).length : null;
     const top10 = by ? live.filter(r => (by[r.id]?.total || 0) >= 10).length : null;
     if (tabAllowed('att')) {
@@ -4257,7 +4259,7 @@ button.hm-n:hover{border-color:#C9CED6}
       out.push(`<div class="hm-sec">${F}층 상황 · ${esc(P < 0 ? '시작 전' : PT[P][0] + '교시 기준')}</div>
         <div class="hc"><div class="hc-t">${F}층 출결 · 생활지도 ${hmLink('stat', '등원 현황')}</div><div class="hm-nums">
         ${n('재원', live.length)}${n('출석', P < 0 ? '-' : cnt.ok, 'ok')}${n('지각', P < 0 ? '-' : cnt.late, cnt.late ? 'late' : '')}${n('결석 (미체크 포함)', P < 0 ? '-' : cnt.abs)}${n('스케줄 · 이동', P < 0 ? '-' : cnt.rs)}
-        ${tabAllowed('abs') ? n('미등원 문자 (미발송)', H.sms ? unsent : '…', unsent ? 'late' : '', ['abs', 'sms']) : ''}
+        ${tabAllowed('abs') ? n(curR ? `${curR}교시 문자 ${curX && curX.sent ? '(발송함)' : '(미발송)'}` : '미등원 문자', !curR ? '-' : H.sms ? unsent : '…', unsent ? 'late' : '', ['abs', 'sms']) : ''}
         ${tabAllowed('sleep') ? n('오늘 취침 3회+', sleepWarn ?? '…', sleepWarn ? 'late' : '', ['sleep']) : ''}
         ${tabAllowed('edu') ? n('교육점수 10점+', top10 ?? '…', top10 ? 'late' : '', ['edu', 'top']) : ''}</div>
         ${P >= 0 && halls.length ? `<div class="hm-s">관별 출석 · 지각: ${halls.map(h => { const hr = live.filter(r => r.hall === h); return `${F}-${h}관 ${hr.filter(r => codeOf(r, P) !== '3').length}/${hr.length}`; }).join(' · ')}</div>` : ''}</div>`);
@@ -4275,7 +4277,7 @@ button.hm-n:hover{border-color:#C9CED6}
       list.sort((a, b) => b.w - a.w || cmpSeat(a.r.seat, b.r.seat));
       const ready = (!tabAllowed('edu') || H.edu) && (!tabAllowed('sleep') || H.sleep);
       g2.push(`<div class="hc"><div class="hc-t">${F}층 집중 관리 학생 ${tabAllowed('edu') ? hmLink('edu', '교육점수') : hmLink('sleep', '순찰')}</div>
-        ${!ready ? hmWait(tabAllowed('edu') && !H.edu ? 'edu' : 'sleep') : list.length ? list.slice(0, 8).map(x => `<div class="hm-li st"><b>${esc(x.r.seat)}</b> ${esc(x.r.name)} <span class="hm-s">${x.r.teacher ? '담임 ' + esc(x.r.teacher) : ''}</span><span class="r">${x.tags.map(t => `<span class="hm-pill">${esc(t[0])}</span>`).join(' ')}</span></div>`).join('') + (list.length > 8 ? `<div class="hm-s">외 ${list.length - 8}명</div>` : '') : '<div class="hm-s">지금은 없어요.</div>'}
+        ${!ready ? hmWait(tabAllowed('edu') && !H.edu ? 'edu' : 'sleep') : list.length ? list.slice(0, 8).map(x => `<div class="hm-li hm-st"><b>${esc(x.r.seat)}</b> ${esc(x.r.name)} <span class="hm-s">${x.r.teacher ? '담임 ' + esc(x.r.teacher) : ''}</span><span class="r">${x.tags.map(t => `<span class="hm-pill">${esc(t[0])}</span>`).join(' ')}</span></div>`).join('') + (list.length > 8 ? `<div class="hm-s">외 ${list.length - 8}명</div>` : '') : '<div class="hm-s">지금은 없어요.</div>'}
         <div class="hm-s">기준: 교육점수 10점 이상 · 오늘 취침 3회 이상 · 이번 달 지각 5회 이상</div></div>`);
     }
     if (tabAllowed('abs')) g2.push(`<div class="hc"><div class="hc-t">${F}층 미등원 문자 <button type="button" class="hm-go" ${hmGo('abs', 'sms')}>문자 명단 ›</button></div>
