@@ -466,6 +466,7 @@ table.du-t tr.du-first td{border-top:2px solid var(--line)} table.du-t tr.du-foo
 table.du-t .du-sum{min-width:44px;font-weight:700}
 .du-go{border:0;background:none;padding:2px 4px;font:inherit;color:inherit;font-weight:700;border-radius:6px} .du-go:hover{background:#E3E6EB}
 #duEditBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rc-def{font-size:13px;color:var(--sub);background:var(--bg);border-radius:10px;padding:8px 12px}
 .perm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px} .perm-g .chk{display:flex;min-height:30px}
 /* 일정 */
 .pl-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -594,7 +595,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
       <div class="cat" id="offList" style="margin-top:8px"></div>
       <div class="sh-sec" style="margin-top:14px"><div class="h">예정된 휴강</div><div class="slist" id="offUpcoming"></div></div>
     </section>
-    <section class="panel">
+    <section class="panel" id="impUpPanel">
       <h2>단과 엑셀 올리기</h2>
       <p style="color:var(--sub);font-size:13px;margin:0 0 12px;line-height:1.6">러셀 시스템에서 내려받은 <b>수강생 목록</b>과 <b>강좌 목록</b>(개강일·종강일·휴강일)을 함께 고르세요. 어떤 파일인지는 자동으로 알아봐요.<br>
         강좌 목록을 올리면 단과가 <b>개강일~종강일에만</b> 나와요. 수강생 목록을 반영하면 기존 '단과' 스케줄은 시작일 전날까지로 끝나고 새 내용으로 바뀌어요. 담임 입력 스케줄은 그대로 남아요.</p>
@@ -1004,6 +1005,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
       const any = [...$('subNav').querySelectorAll(`[data-g="${g.dataset.g}"]`)].some(b => tabAllowed(tabKey(b)));
       g.classList.toggle('hidden', !any);
     });
+    $('impUpPanel').classList.toggle('hidden', !(S.isAdmin || !S.perm || S.perm.lecture !== false));   // 단과 엑셀 올리기 권한
     if (!S.data) return;                                        // 첫 화면은 불러온 뒤에 맞춤
     if (!tabAllowed(S.tab)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b) b.click(); }
     else setTab(S.tab);
@@ -1613,9 +1615,16 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     REP_ADJ = REP_ATT.concat(['late', 'absent', 'early']);
     return F;
   }
+  //  양식 기본값: 관리자가 [지금 설정을 기본값으로] 저장 → 누구나 [기본값으로 되돌리기] · 양식마다 [↺ 기본값]
+  S.repDef = undefined;
+  const repNorm = (F) => JSON.stringify({ name: F.name, period: +F.period, opt: !!F.opt, total: [...(F.total || [])].sort(), days: F.days || '', half: F.half || '' });
   function openRepCfg() {
     const C = JSON.parse(JSON.stringify(repCfg())); delete C._by; delete C._at;
     const d = $('smsDlg');
+    let DEF = S.repDef;
+    const defForm = (F) => DEF && (DEF.forms || []).find(x => x.id === F.id);
+    const defDiff = () => DEF ? repNorm({}) !== '' && JSON.stringify({ f: C.forms.map(repNorm), fl: C.floors, g: C.groups }) !== JSON.stringify({ f: DEF.forms.map(repNorm), fl: DEF.floors, g: DEF.groups }) : false;
+    db.rpc('work_report_cfg_default_get').then(({ data, error }) => { if (error || d.classList.contains('hidden')) return; S.repDef = DEF = data || null; if (d.querySelector('.rc-list')) { read(); draw(); } }, () => {});
     const flList = () => C.floors.map(x => x.f);
     const draw = () => {
       d.innerHTML = `<div class="sheet-box" style="max-width:760px"><div class="grab"></div>
@@ -1628,7 +1637,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
             <label class="chk"><input type="checkbox" data-k="opt" ${F.opt ? 'checked' : ''}> 선택자습 칸</label>
             <label class="ctl">자동 선택 <select data-k="auto"><option value="">안 함</option>${[['weekday|am', '평일 오전'], ['weekday|pm', '평일 오후'], ['holiday|am', '주말 오전'], ['holiday|pm', '주말 오후']].map(([v, l]) => `<option value="${v}" ${`${F.days}|${F.half}` === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
             <span class="rc-tot">총합 층 ${flList().map(f => `<label class="chk"><input type="checkbox" data-tf="${f}" ${(F.total || []).includes(f) ? 'checked' : ''}>${f}층</label>`).join('')}</span>
-            <span class="rc-mv"><button type="button" class="btn-line" data-up="${i}" ${i ? '' : 'disabled'} aria-label="위로">▲</button><button type="button" class="btn-line" data-del="${i}">삭제</button></span>
+            <span class="rc-mv">${defForm(F) && repNorm(defForm(F)) !== repNorm(F) ? `<span class="tch-b ext" style="margin:0">기본값과 다름</span><button type="button" class="btn-line" data-rcreset="${i}" title="이 양식만 기본값으로">↺ 기본값</button>` : ''}<button type="button" class="btn-line" data-up="${i}" ${i ? '' : 'disabled'} aria-label="위로">▲</button><button type="button" class="btn-line" data-del="${i}">삭제</button></span>
           </div>`).join('')}</div>
           <button type="button" class="btn-line" data-addform style="margin-top:6px">+ 양식 추가</button></div>
           <div><div class="sh-cap">층 구성 <small style="font-weight:500;color:var(--sub)">· 전층 보고의 구분 · 좌석 수</small></div>
@@ -1641,7 +1650,8 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
           <p class="sms-note" style="margin:4px 0 0">묶음은 쉼표로 나눠요. 예: <b>3/4, 3/4/5, 6/7</b> → 3/4층 · 3/4/5층 · 6/7층 합계 줄</p></div>
           <p class="sms-note" style="margin:0"><b>선택자습 칸</b>을 켜면 스케줄 제목에 <b>선택자습</b>이 들어간 학생이 선택자습으로 세져요. <b>자동 선택</b>은 날짜와 시간에 맞춰 처음 열 때 고를 양식이에요.${S.repCfg && S.repCfg._at ? ` · 마지막 수정 ${esc(S.repCfg._at)} ${esc(S.repCfg._by || '')}` : ''}</p>
         </div>
-        <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-save>저장</button></div></div>`;
+        <div class="rc-def">${DEF === undefined ? '기본값 확인 중…' : DEF ? `기본값: ${esc(DEF._by || '')} · ${esc(stTime(DEF._at))} 저장${defDiff() ? ' · <b style="color:var(--late)">지금 설정이 기본값과 달라요</b>' : ' · 지금 설정 = 기본값'}` : '기본값이 아직 없어요.' + (S.isAdmin ? ' 아래 <b>[지금 설정을 기본값으로]</b>를 한 번 눌러 주세요.' : ' (관리자가 정해요)')}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${DEF ? '<button type="button" class="btn-line" data-rcresetall>기본값으로 되돌리기</button>' : ''}${S.isAdmin ? '<button type="button" class="btn-line" data-rcsetdef>지금 설정을 기본값으로</button>' : ''}<button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-save>저장</button></div></div>`;
     };
     const read = () => {
       d.querySelectorAll('.rc-form').forEach(el => { const F = C.forms[+el.dataset.i];
@@ -1655,6 +1665,16 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) { d.classList.add('hidden'); d.innerHTML = ''; return; }
       const t = ev.target.closest('button'); if (!t) return;
+      if (t.matches('[data-rcreset]')) { read(); const i = +t.dataset.rcreset, F = defForm(C.forms[i]); if (F) C.forms[i] = JSON.parse(JSON.stringify(F)); draw(); toast('이 양식을 기본값으로 바꿨어요. [저장]을 눌러야 반영돼요.'); return; }
+      if (t.matches('[data-rcresetall]')) { if (!DEF) return; const X = JSON.parse(JSON.stringify(DEF)); C.forms = X.forms; C.floors = X.floors || C.floors; C.groups = X.groups || C.groups; draw(); toast('기본값을 불러왔어요. [저장]을 눌러야 반영돼요.'); return; }
+      if (t.matches('[data-rcsetdef]')) {
+        read(); if (!confirm('지금 화면의 양식 설정을 기본값으로 저장할까요? (양식 설정 자체는 [저장]을 눌러야 바뀌어요)')) return;
+        t.disabled = true;
+        try { const { error } = await db.rpc('work_report_cfg_default_set', { p_cfg: C }); if (error) throw error;
+          const { data } = await db.rpc('work_report_cfg_default_get'); S.repDef = DEF = data || null; draw(); toast('기본값을 저장했어요.'); }
+        catch (err) { t.disabled = false; toast(isNetErr(err) ? '인터넷 연결을 확인해 주세요.' : (/work_report_cfg_default/.test(err.message || '') ? '기본값 SQL(work_step42)을 먼저 실행해 주세요.' : (err.message || '저장하지 못했어요.')), { err: true }); }
+        return;
+      }
       if (t.matches('[data-addform]')) { read(); C.forms.push({ id: 'f' + Date.now().toString(36), name: '새 양식', period: 7, opt: false, total: flList(), days: '', half: '' }); draw(); return; }
       if (t.matches('[data-del]')) { read(); if (C.forms.length < 2) return toast('양식이 하나는 있어야 해요.', { err: true }); C.forms.splice(+t.dataset.del, 1); draw(); return; }
       if (t.matches('[data-up]')) { read(); const i = +t.dataset.up; [C.forms[i - 1], C.forms[i]] = [C.forms[i], C.forms[i - 1]]; draw(); return; }
@@ -4131,7 +4151,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
   const stTime = (t) => { if (!t) return ''; const d = new Date(Date.parse(t) + 9 * 3600e3).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; };
   function stBadges(x) {
     const p = !x.admin && S.st.perm && S.st.perm[x.id];
-    return `${x.admin ? '<span class="tch-b" style="margin:0 4px 0 0">관리자</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
+    return `${x.admin ? '<span class="tch-b" style="margin:0 4px 0 0">관리자</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && p.lecture === false ? '<span class="tch-b ext" style="margin:0 4px 0 0">단과 엑셀 끔</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
   }
   function renderStaff() {
     const T = S.st;
@@ -4283,11 +4303,12 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
   const PERM_TABS = [['출결', [['att', '출결'], ['abs', '미등원'], ['stat', '등원 현황']]], ['생활지도', [['sleep', '순찰'], ['edu', '교육점수'], ['kio', '태블릿 기록']]],
     ['보고 · 시험', [['rep', '인원보고'], ['exam', '모의고사'], ['close', '마감보고 🔒']]], ['관리', [['sch', '스케줄 관리'], ['imp', '단과 관리'], ['left', '퇴원생 🔒']]],
     ['업무일지', [['diary', '업무일지'], ['duty', '근무표'], ['plan', '일정']]]];
-  const PERM_EDIT = [['notice', '전달사항 쓰기'], ['duty', '근무표 고치기 (현황판 근무/휴무 포함)'], ['plan', '일정 · 세부내용 고치기']];
+  const PERM_EDIT = [['notice', '전달사항 쓰기'], ['duty', '근무표 고치기 (현황판 근무/휴무 포함)'], ['plan', '일정 · 세부내용 고치기'], ['lecture', '단과 엑셀 올리기 🔒']];
+  const permEditOn = (p, k) => k === 'lecture' ? p.lecture !== false : !!p[k];     // 단과 엑셀은 기본 켬
   const PERM_PRESET = {
-    basic: { off: ['close', 'left'], edit: [] },                 // 일반 담임
-    lead:  { off: [], edit: ['duty', 'plan'] },                  // 파트장
-    all:   { off: [], edit: ['notice', 'duty', 'plan'] },        // 전체
+    basic: { off: ['close', 'left'], edit: [] },                            // 일반 담임
+    lead:  { off: [], edit: ['duty', 'plan', 'lecture'] },                  // 파트장
+    all:   { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 전체
   };
   function permSection(x) {
     if (x.admin) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0">관리자는 모든 기능을 쓸 수 있어요.</p></div>';
@@ -4301,9 +4322,9 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
           <label class="chk"><input type="checkbox" id="pExCheck" ${p.exam_check !== false ? 'checked' : ''}> 응시 체크 (끄면 보기만)</label>
           <label class="chk"><input type="checkbox" id="pExAdmin" ${p.exam_admin !== false ? 'checked' : ''}> 시험 관리 (새 시험 · 설정 · 명단 올리기)</label>
         </div></div>
-      <div class="meta2" style="font-weight:700">업무일지 고치기</div>
-      <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${p[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 마감보고 · 퇴원생은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
+      <div class="meta2" style="font-weight:700">고치기 권한</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${permEditOn(p, k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
       <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">권한 저장</button></div></div>`;
   }
   function permExamShow() { const c = document.querySelector('#smsDlg [data-ptab="exam"]'), box = document.querySelector('#smsDlg .perm-exam'); if (c && box) box.classList.toggle('hidden', !c.checked); }
@@ -4323,9 +4344,9 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     try {
       const ex = { exam_scope: $('pExScope').value, exam_check: $('pExCheck').checked, exam_admin: $('pExAdmin').checked };
       const { error } = await db.rpc('work_staff_perm_save', { p_login: x.id, p_tabs_off: off, p_notice: ed.notice, p_duty: ed.duty, p_plan: ed.plan,
-        p_exam_scope: ex.exam_scope, p_exam_check: ex.exam_check, p_exam_admin: ex.exam_admin });
+        p_exam_scope: ex.exam_scope, p_exam_check: ex.exam_check, p_exam_admin: ex.exam_admin, p_lecture: ed.lecture });
       if (error) throw error;
-      S.st.perm[x.id] = { id: x.id, tabs_off: off, notice: ed.notice, duty: ed.duty, plan: ed.plan, ...ex };
+      S.st.perm[x.id] = { id: x.id, tabs_off: off, notice: ed.notice, duty: ed.duty, plan: ed.plan, lecture: ed.lecture, ...ex };
       toast(`${x.name || x.id} 선생님 권한을 저장했어요.`); renderStaff();
     } catch (e) { stErr(e); }
     finally { b.disabled = false; }
