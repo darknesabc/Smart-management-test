@@ -466,6 +466,22 @@ table.du-t tr.du-first td{border-top:2px solid var(--line)} table.du-t tr.du-foo
 table.du-t .du-sum{min-width:44px;font-weight:700}
 .du-go{border:0;background:none;padding:2px 4px;font:inherit;color:inherit;font-weight:700;border-radius:6px} .du-go:hover{background:#E3E6EB}
 #duEditBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 일정 */
+.pl-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.pl-wh{text-align:center;font-size:12px;font-weight:700;color:var(--sub);padding:4px 0}
+.pl-wh.sun,.pl-c.sun .pl-dn,.pl-sun{color:#DC2626} .pl-wh.sat,.pl-c.sat .pl-dn,.pl-sat{color:var(--ok)}
+.pl-c{background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:108px;padding:6px 8px;text-align:left;display:flex;flex-direction:column;gap:3px;font:inherit;color:inherit;overflow:hidden}
+button.pl-c:hover{border-color:#C9CED6} .pl-c.empty{background:transparent;border-color:transparent}
+.pl-c.today{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.pl-dn{font-weight:800;font-size:13px;display:flex;align-items:center;gap:4px}
+.pl-dot{width:6px;height:6px;border-radius:50%;background:#F59E0B;display:inline-block}
+.pl-it{font-size:12px;line-height:1.4;white-space:pre-wrap;word-break:break-word} .pl-it.done{color:var(--mute);text-decoration:line-through}
+.pl-c .pl-it{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.pl-t tr.pl-today td{background:var(--okSoft)}
+.pl-list{display:flex;flex-direction:column;gap:6px} .pl-row{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line2);border-radius:10px;padding:8px 10px}
+.pl-row .pl-it{font-size:14px} .pl-sm{min-height:32px;padding:0 10px;font-size:12px}
+.ex-card[data-pd]{cursor:pointer}
+@media (max-width:899px){ .pl-cal{gap:3px} .pl-c{min-height:72px;padding:4px;border-radius:8px} .pl-c .pl-it{font-size:10px;-webkit-line-clamp:2} }
 @media (max-width:899px){ .dy-form,.dy-notice{grid-template-columns:minmax(0,1fr)} #dyKpis{grid-template-columns:repeat(2,minmax(0,1fr)) !important} }
 </style>
 </head>
@@ -521,6 +537,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
       <button type="button" id="tabStaff" data-g="mng" data-admin="1" class="hidden">선생님 관리</button>
       <button type="button" id="tabDiary" data-g="work" class="hidden">업무일지</button>
       <button type="button" id="tabDuty" data-g="work" class="hidden">근무표</button>
+      <button type="button" id="tabPlan" data-g="work" class="hidden">일정</button>
     </nav>
   </header>
 
@@ -755,6 +772,18 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     <p class="sms-note">근 = 근무 · 휴 = 휴무 (빈 날은 근무로 봐요). 날짜를 누르면 그날 업무일지 현황판으로 가요. '근무 인원'은 현황판에 넣는 선생님만 세요. 고치기는 관리자 · 전달사항 담당만 할 수 있어요.</p>
   </main>
 
+  <main id="viewPlan" class="hidden">
+    <div class="toolbar">
+      <div class="seg ed-mon"><button type="button" id="plPrev" aria-label="이전 달">‹</button><b id="plMonth"></b><button type="button" id="plNext" aria-label="다음 달">›</button></div>
+      <button type="button" class="btn-line" id="plToday">이번 달</button>
+      <div class="seg" id="plView" role="group" aria-label="보기"><button type="button" data-pv="cal">달력</button><button type="button" data-pv="list">세부내용</button></div>
+      <label class="chk" id="plFilledWrap"><input type="checkbox" id="plFilled"> 내용 있는 날만</label>
+      <span class="rep-acts"><button type="button" class="btn-line" id="plReload">새로고침</button></span>
+    </div>
+    <div id="plBody"></div>
+    <p class="sms-note">날짜를 누르면 그날 일정과 세부내용(고려사항 · 체크사항 · 기타 · 비고)을 볼 수 있어요. 주황 점 = 세부내용 있음, 줄 그은 일정 = 완료. 추가 · 고치기는 관리자 · 전달사항 담당만 할 수 있어요.</p>
+  </main>
+
   <main id="viewStat" class="hidden">
     <div class="toolbar"><div class="pills" id="statNote" style="color:var(--sub);font-size:13px"></div></div>
     <div class="stat-grid">
@@ -803,7 +832,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     const X = S.ex || {};
     return [S.tab, S.floor, S.day, S.hall, S.range, S.range === 'day' ? '' : S.period, S.onlyAbsent, S.q, v('fTeacher'), v('fStatus'),
       S.absMode, S.absP, S.absF, v('absT'), v('absAllDay'), S.smsR, S.smsF, v('smsT'), v('smsOut'), v('kioKind'), v('kioQ'), S.repP, S.repForm, S.repScope,
-      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/')].join('|');
+      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/'), S.pl && [S.pl.month, S.pl.view, S.pl.onlyFilled].join('/')].join('|');
   }
   let scrollDepth = 0, lastViewKey = '';
   function keepScroll(fn) {
@@ -843,6 +872,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     if (S.tab === 'rep') return `${S.repScope === 'all' ? '전층 ' : ''}${S.repForm ? repFormObj().name + ' ' : ''}인원보고`;
     if (S.tab === 'close') return '마감보고';
     if (S.tab === 'staff') return '선생님 관리';
+    if (S.tab === 'plan') return `일정 ${(S.pl.month || '').slice(0, 7)}`;
     if (S.tab === 'duty') return `근무표 ${(S.du.month || '').slice(0, 7)}`;
     if (S.tab === 'diary') return `업무일지${S.dy.part && S.dy.part !== 'all' ? ' · ' + S.dy.part : ''}`;
     if (S.tab === 'left') return `퇴원생${S.lf.scope === 'all' ? ' · 전체 층' : ''}`;
@@ -866,7 +896,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     }
     const main = [...document.querySelectorAll('main')].find(m => !m.classList.contains('hidden') && m.offsetParent !== null);
     document.querySelectorAll('main.fitted').forEach(m => { if (m !== main) m.classList.remove('fitted'); });
-    if (!main || !['viewAtt', 'viewAbs', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty'].includes(main.id)) return;
+    if (!main || !['viewAtt', 'viewAbs', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty', 'viewPlan'].includes(main.id)) return;
     const els = [...main.querySelectorAll(SCROLLERS)].filter(el => el.offsetParent !== null && !el.parentElement.closest(SCROLLERS));
     if (!els.length) return;
     main.classList.add('fitted');
@@ -1158,7 +1188,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     $('todayBtn').classList.toggle('hidden', isToday());
     $('nextDay').disabled = S.day >= addDays(S.today, 7);
     renderFloors();
-    if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty();
+    if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
   }
   function renderFloors() {
     const fl = [1, 3, 4, 5, 6, 7];
@@ -3997,7 +4027,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
   $('todayBtn').onclick = () => { S.day = S.today; S.period = currentPeriodIdx(); S.absP = null; load(); };
   function setTab(t) {
     S.tab = t;
-    [['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty']].forEach(([k, b, v]) => {
+    [['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
     });
     // 묶음 메뉴: 지금 탭이 속한 묶음만 세부 메뉴에 보여요
@@ -4028,6 +4058,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
   $('tabStaff').onclick = () => { if (!S.isAdmin) return; setTab('staff'); loadStaff(); };
   $('tabDiary').onclick = () => { setTab('diary'); loadDiary(); };
   $('tabDuty').onclick = () => { setTab('duty'); loadDuty(); };
+  $('tabPlan').onclick = () => { setTab('plan'); loadPlan(); };
 
   // ---------- 선생님 관리 (관리자만) ----------
   //  계정 만들기 · 비밀번호 초기화 · 사용 중지는 서버 함수 staff-admin 이 해요. (서비스 키는 서버에만)
@@ -4582,9 +4613,131 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     finally { U.busy = false; renderDuty(); }
   };
   window.addEventListener('beforeunload', (e) => { if (S.du.edit && Object.keys(S.du.ch).length) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ---------- 일정 (업무일지 3단계: 일정 · 달력 · 세부내용) ----------
+  //  시트 "일정_DB · 달력 · 세부내용"을 옮김. 모든 선생님이 보고, 관리자 · 전달사항 담당만 고쳐요.
+  //  날짜(달력 칸 · 목록 줄)를 누르면 그날 창: 일정 추가 · 완료 체크 · 고치기 · 지우기 + 세부내용
+  S.pl = { month: '', data: null, err: '', at: 0, view: ls.get('planView', 'cal'), onlyFilled: ls.get('planFilled', '1') === '1' };
+  const PL_F = [['consider', '고려사항'], ['check_item', '체크사항'], ['etc', '기타'], ['memo', '비고 / 체크메모']];
+  async function loadPlan(force) {
+    const P = S.pl; if (!P.month) P.month = monthOf(S.day || S.today);
+    const m = P.month;
+    if (!force && P.data && P.data.month === m && Date.now() - P.at < 20e3) return renderPlan();
+    if (!P.data || P.data.month !== m) { P.data = null; renderPlan(); }
+    P.at = Date.now();
+    try {
+      const { data, error } = await db.rpc('work_plan_month', { p_month: m });
+      if (error) throw error;
+      if (P.month !== m) return;
+      P.data = data; P.err = '';
+    } catch (e) { if (P.month === m) P.err = /work_plan_month/.test(e.message || '') ? '일정 SQL(work_step39)이 아직 실행되지 않았어요.' : dyErr(e); }
+    if (S.tab === 'plan') renderPlan();
+    if (!$('smsDlg').classList.contains('hidden') && $('smsDlg').dataset.plday) planDayOpen($('smsDlg').dataset.plday, true);
+  }
+  function plDays() {
+    const P = S.pl, last = +P.data.last.slice(8, 10), out = [];
+    for (let i = 1; i <= last; i++) { const d = P.month.slice(0, 8) + String(i).padStart(2, '0'); out.push({ d, i, w: new Date(d + 'T00:00:00Z').getUTCDay() }); }
+    return out;
+  }
+  const plItems = (d) => (S.pl.data?.items || []).filter(x => x.day === d);
+  const plDetail = (d) => (S.pl.data?.days || []).find(x => x.day === d);
+  function renderPlan() {
+    const P = S.pl;
+    const [y, mo] = (P.month || monthOf(S.today || '2026-01-01')).split('-');
+    $('plMonth').textContent = `${+y}년 ${+mo}월`;
+    $('plView').querySelectorAll('[data-pv]').forEach(b => b.classList.toggle('on', b.dataset.pv === P.view));
+    $('plFilledWrap').classList.toggle('hidden', P.view !== 'list');
+    $('plFilled').checked = P.onlyFilled;
+    if (!P.data) { $('plBody').innerHTML = `<div class="empty-note" ${P.err ? 'style="color:var(--late)"' : ''}>${esc(P.err || '불러오는 중…')}</div>`; return; }
+    const days = plDays(), today = P.data.today;
+    const itemHtml = (x) => `<div class="pl-it ${x.done ? 'done' : ''}">${x.done ? '✓ ' : ''}${esc(x.body)}</div>`;
+    if (P.view === 'cal') {
+      const lead = days[0].w, cells = [];
+      for (let i = 0; i < lead; i++) cells.push('<div class="pl-c empty"></div>');
+      days.forEach(x => {
+        const its = plItems(x.d), det = plDetail(x.d);
+        cells.push(`<button type="button" class="pl-c ${x.d === today ? 'today' : ''} ${x.w === 0 ? 'sun' : x.w === 6 ? 'sat' : ''}" data-pd="${x.d}">
+          <div class="pl-dn">${x.i}${det ? '<span class="pl-dot" title="세부내용 있음"></span>' : ''}</div>${its.map(itemHtml).join('')}</button>`);
+      });
+      while (cells.length % 7) cells.push('<div class="pl-c empty"></div>');
+      $('plBody').innerHTML = `<div class="pl-cal">${WD.map((w, i) => `<div class="pl-wh ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</div>`).join('')}${cells.join('')}</div>`;
+    } else {
+      const rows = days.filter(x => !P.onlyFilled || plItems(x.d).length || plDetail(x.d));
+      if (!rows.length) { $('plBody').innerHTML = '<div class="empty-note">이 달에는 일정 · 세부내용이 없어요.</div>'; return; }
+      const cell = (v) => v ? `<div class="dy-txt">${esc(v)}</div>` : '';
+      $('plBody').innerHTML = S.wide
+        ? `<div class="tbox"><table class="sheet dy-t pl-t"><thead><tr><th>날짜</th><th>주요 업무 (일정)</th>${PL_F.map(f => `<th>${f[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => { const det = plDetail(x.d) || {};
+            return `<tr data-pd="${x.d}" class="${x.d === today ? 'pl-today' : ''}"><td class="${x.w === 0 ? 'pl-sun' : x.w === 6 ? 'pl-sat' : ''}"><b>${x.i}일</b> (${WD[x.w]})</td><td class="dy-w">${plItems(x.d).map(itemHtml).join('')}</td>${PL_F.map(f => `<td class="dy-w2">${cell(det[f[0]])}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`
+        : `<div class="mlist">${rows.map(x => { const det = plDetail(x.d) || {};
+            return `<div class="ex-card" data-pd="${x.d}"><div class="ex-h"><b class="${x.w === 0 ? 'pl-sun' : x.w === 6 ? 'pl-sat' : ''}">${x.i}일 (${WD[x.w]})</b>${x.d === today ? ' <small class="meta2">오늘</small>' : ''}</div>${plItems(x.d).map(itemHtml).join('')}
+              ${PL_F.filter(f => det[f[0]]).map(f => `<div class="dy-sec"><div class="h">${f[1]}</div>${cell(det[f[0]])}</div>`).join('')}</div>`; }).join('')}</div>`;
+    }
+  }
+  // 날짜 창
+  function planDayOpen(day, refresh) {
+    const P = S.pl, d = $('smsDlg'), mg = !!P.data?.me.manage;
+    const its = plItems(day), det = plDetail(day) || {};
+    const keep = refresh ? Object.fromEntries(PL_F.map(f => [f[0], $('plF_' + f[0])?.value])) : null;
+    const dirty = refresh && d.dataset.dirty === '1';
+    d.dataset.plday = day;
+    d.innerHTML = stShell(mg ? '일정은 바로 저장돼요 · 세부내용은 [세부내용 저장]' : '보기만 할 수 있어요 (관리자 · 전달사항 담당만 고쳐요)', dayLabel(day), `
+      <div class="sh-sec"><div class="h">일정 (주요 업무)</div>
+        <div class="pl-list">${its.length ? its.map(x => `<div class="pl-row" data-pid="${x.id}">
+          ${mg ? `<label class="chk" title="완료"><input type="checkbox" data-pdone ${x.done ? 'checked' : ''}></label>` : (x.done ? '✓' : '')}
+          <div class="pl-it ${x.done ? 'done' : ''}" style="flex:1">${esc(x.body)}<div class="meta2">${esc(x.by || '')} · ${esc(dyTime(x.updated_at))}</div></div>
+          ${mg ? '<button type="button" class="btn-line pl-sm" data-pedit>고치기</button><button type="button" class="btn-line pl-sm" data-pdel>지우기</button>' : ''}</div>`).join('') : '<div style="color:var(--mute)">일정 없음</div>'}</div>
+        ${mg ? `<div style="display:flex;gap:8px"><input class="sms-in" id="plNew" maxlength="1000" placeholder="새 일정 (예: - 윈터스쿨 개강)"><button type="button" class="btn-dark" data-padd style="white-space:nowrap">추가</button></div>` : ''}
+      </div>
+      ${PL_F.map(f => mg
+        ? `<label class="sh-sec"><span class="h">${f[1]}</span><textarea id="plF_${f[0]}" rows="2" maxlength="2000">${esc(dirty && keep[f[0]] != null ? keep[f[0]] : det[f[0]] || '')}</textarea></label>`
+        : (det[f[0]] ? `<div class="sh-sec"><div class="h">${f[1]}</div><div class="dy-txt">${esc(det[f[0]])}</div></div>` : '')).join('')}
+      ${det.by ? `<div class="meta2">세부내용 ${esc(det.by)} · ${esc(dyTime(det.updated_at))}</div>` : ''}
+      <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button>${mg ? '<button type="button" class="btn-dark" data-pday>세부내용 저장</button>' : ''}</div>`, 600);
+    if (!dirty) d.dataset.dirty = '';
+    d.classList.remove('hidden');
+    d.oninput = (ev) => { if (ev.target.id && ev.target.id.startsWith('plF_')) d.dataset.dirty = '1'; };
+    const plNew = $('plNew'); if (plNew) plNew.onkeydown = (ev) => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); d.querySelector('[data-padd]').click(); } };
+    d.onclick = async (ev) => {
+      if (ev.target === d || ev.target.closest('[data-x]')) {
+        if (d.dataset.dirty === '1' && !confirm('저장하지 않은 세부내용이 있어요. 닫을까요?')) return;
+        d.dataset.plday = ''; d.dataset.dirty = ''; d.oninput = null; return stClose();
+      }
+      const row = ev.target.closest('[data-pid]'), x = row && its.find(i => String(i.id) === row.dataset.pid);
+      const run = async (fn, args, msg) => { const { error } = await db.rpc(fn, args); if (error) throw error; if (msg) toast(msg); await loadPlan(true); };
+      try {
+        if (ev.target.closest('[data-padd]')) {
+          const v = $('plNew').value.trim(); if (!v) return toast('일정 내용을 적어 주세요.', { err: true });
+          ev.target.closest('[data-padd]').disabled = true;
+          await run('work_plan_save', { p_id: null, p_day: day, p_body: v, p_done: false }, '일정을 추가했어요.');
+          setTimeout(() => $('plNew') && $('plNew').focus(), 0);
+        } else if (x && ev.target.closest('[data-pdone]')) {
+          await run('work_plan_save', { p_id: x.id, p_day: day, p_body: x.body, p_done: ev.target.checked });
+        } else if (x && ev.target.closest('[data-pedit]')) {
+          const v = prompt('일정 고치기', x.body); if (v === null || !v.trim() || v.trim() === x.body) return;
+          await run('work_plan_save', { p_id: x.id, p_day: day, p_body: v.trim(), p_done: x.done }, '고쳤어요.');
+        } else if (x && ev.target.closest('[data-pdel]')) {
+          if (!confirm(`"${x.body}" 일정을 지울까요?`)) return;
+          await run('work_plan_delete', { p_id: x.id }, '지웠어요.');
+        } else if (ev.target.closest('[data-pday]')) {
+          const b = ev.target.closest('[data-pday]'); b.disabled = true;
+          const v = Object.fromEntries(PL_F.map(f => [f[0], $('plF_' + f[0]).value.trim()]));
+          const { error } = await db.rpc('work_plan_day_save', { p_day: day, p_consider: v.consider, p_check: v.check_item, p_etc: v.etc, p_memo: v.memo });
+          if (error) { b.disabled = false; throw error; }
+          d.dataset.dirty = ''; toast('세부내용을 저장했어요.'); await loadPlan(true);
+        }
+      } catch (e) { toast(dyErr(e), { err: true }); planDayOpen(day, true); }
+    };
+  }
+  $('plPrev').onclick = () => { S.pl.month = addMonths(S.pl.month, -1); loadPlan(); };
+  $('plNext').onclick = () => { S.pl.month = addMonths(S.pl.month, 1); loadPlan(); };
+  $('plToday').onclick = () => { S.pl.month = monthOf(S.today); loadPlan(); };
+  $('plView').onclick = (ev) => { const b = ev.target.closest('[data-pv]'); if (!b) return; S.pl.view = b.dataset.pv; ls.set('planView', S.pl.view); renderPlan(); };
+  $('plFilled').onchange = (ev) => { S.pl.onlyFilled = ev.target.checked; ls.set('planFilled', ev.target.checked ? '1' : '0'); renderPlan(); };
+  $('plReload').onclick = () => loadPlan(true);
+  $('plBody').addEventListener('click', (ev) => { const c = ev.target.closest('[data-pd]'); if (c && S.pl.data) planDayOpen(c.dataset.pd); });
   $('toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   render = keepScroll(render); renderAbs = keepScroll(renderAbs); renderSms = keepScroll(renderSms);
-  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty);
+  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty); renderPlan = keepScroll(renderPlan);
   wideMQ.addEventListener('change', render);
 
   // 20초마다 '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
@@ -4623,6 +4776,7 @@ table.du-t .du-sum{min-width:44px;font-weight:700}
     if (S.tab === 'edu' && Date.now() - (S.ed.at || 0) > 60e3) loadEdu();   // 교육점수: 1분마다
     if (S.tab === 'close' && Date.now() - (S.cl.syncAt || 0) > 60e3) pollCloseSync();
     if (S.tab === 'diary' && Date.now() - (S.dy.at || 0) > 60e3) loadDiary(true);
+    if (S.tab === 'plan' && $('smsDlg').classList.contains('hidden') && Date.now() - (S.pl.at || 0) > 60e3) loadPlan(true);   // 일정: 창이 닫혀 있을 때 1분마다
     if (S.tab === 'duty' && !S.du.edit && Date.now() - (S.du.at || 0) > 60e3) loadDuty(true);   // 근무표: 고치는 중이 아니면 1분마다   // 업무일지: 다른 선생님 작성 1분마다   // 마감보고: 다른 선생님 명렬 갱신 확인
     if (S.tab === 'sleep' && !S.sl.busy && Date.now() - (S.sl.at || 0) > 20e3) loadSleep();   // 순찰: 다른 선생님 기록 20초마다
     if (S.tab === 'exam' && S.ex.id && !S.ex.busy && Date.now() - (S.ex.at || 0) > 15e3) loadExamSheet();   // 모의고사: 다른 선생님 체크 15초마다   // 문자 명단: 담임 제외 · 발송 기록 1분마다
