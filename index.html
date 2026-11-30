@@ -466,6 +466,7 @@ table.du-t tr.du-first td{border-top:2px solid var(--line)} table.du-t tr.du-foo
 table.du-t .du-sum{min-width:44px;font-weight:700}
 .du-go{border:0;background:none;padding:2px 4px;font:inherit;color:inherit;font-weight:700;border-radius:6px} .du-go:hover{background:#E3E6EB}
 #duEditBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.perm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 12px} .perm-g .chk{display:flex;min-height:30px}
 /* 일정 */
 .pl-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .pl-wh{text-align:center;font-size:12px;font-weight:700;color:var(--sub);padding:4px 0}
@@ -745,7 +746,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     </div>
     <p class="sms-note" id="stNote" style="margin:0"></p>
     <div id="stBody"></div>
-    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, 임시 비밀번호 다시 발급, 관리자 지정 · 해제, 사용 중지를 할 수 있어요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
+    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, 임시 비밀번호 다시 발급, 관리자 지정 · 해제, 사용 중지, <b>기능 권한(볼 수 있는 탭 · 업무일지 고치기)</b>을 정할 수 있어요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
   </main>
 
   <main id="viewDiary" class="hidden">
@@ -758,7 +759,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     <section class="panel"><div class="dy-mh"><h2>부원장 전달사항</h2><button type="button" class="btn-line hidden" id="dyNoticeEdit" style="min-height:34px;margin-left:auto">전달사항 쓰기</button></div><div class="dy-notice" id="dyNotice"></div></section>
     <section class="panel" id="dyMine"></section>
     <div id="dyBody"></div>
-    <p class="sms-note">위쪽 날짜를 바꾸면 그날 일지를 봐요. 모든 선생님이 현황판을 볼 수 있고, 일지는 내 것만 쓰고 고칠 수 있어요. 근무 / 휴무와 전달사항은 관리자 · 전달사항 담당이 바꿔요.</p>
+    <p class="sms-note">위쪽 날짜를 바꾸면 그날 일지를 봐요. 모든 선생님이 현황판을 볼 수 있고, 일지는 내 것만 쓰고 고칠 수 있어요. 근무 / 휴무와 전달사항은 관리자와 권한을 받은 선생님이 바꿔요.</p>
   </main>
 
   <main id="viewDuty" class="hidden">
@@ -769,7 +770,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     </div>
     <div id="duEditBar" class="hidden"><span class="sms-note" style="margin:0">칸을 누를 때마다 <b>근무 ↔ 휴무</b>가 바뀌어요. 바꾼 칸은 주황 테두리, <b>[저장]</b>을 눌러야 반영돼요.</span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn-line" id="duCancel">취소</button><button type="button" class="btn-dark" id="duSave">저장</button></span></div>
     <div id="duBody"></div>
-    <p class="sms-note">근 = 근무 · 휴 = 휴무 (빈 날은 근무로 봐요). 날짜를 누르면 그날 업무일지 현황판으로 가요. '근무 인원'은 현황판에 넣는 선생님만 세요. 고치기는 관리자 · 전달사항 담당만 할 수 있어요.</p>
+    <p class="sms-note">근 = 근무 · 휴 = 휴무 (빈 날은 근무로 봐요). 날짜를 누르면 그날 업무일지 현황판으로 가요. '근무 인원'은 현황판에 넣는 선생님만 세요. 고치기는 관리자와 근무표 권한을 받은 선생님만 할 수 있어요.</p>
   </main>
 
   <main id="viewPlan" class="hidden">
@@ -781,7 +782,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
       <span class="rep-acts"><button type="button" class="btn-line" id="plReload">새로고침</button></span>
     </div>
     <div id="plBody"></div>
-    <p class="sms-note">날짜를 누르면 그날 일정과 세부내용(고려사항 · 체크사항 · 기타 · 비고)을 볼 수 있어요. 주황 점 = 세부내용 있음, 줄 그은 일정 = 완료. 추가 · 고치기는 관리자 · 전달사항 담당만 할 수 있어요.</p>
+    <p class="sms-note">날짜를 누르면 그날 일정과 세부내용(고려사항 · 체크사항 · 기타 · 비고)을 볼 수 있어요. 주황 점 = 세부내용 있음, 줄 그은 일정 = 완료. 추가 · 고치기는 관리자와 일정 권한을 받은 선생님만 할 수 있어요.</p>
   </main>
 
   <main id="viewStat" class="hidden">
@@ -981,8 +982,31 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
       if (error || !data) return; $('whoName').textContent = data + ' 선생님';
       try { localStorage.setItem(key, data); } catch (e) {}
     }).catch(() => {});
+    await loadPerm();
     await load(true);
+    applyPerm();
     subscribeRT();
+  }
+
+  // ---------- 기능 권한 (선생님 관리에서 관리자가 정함) ----------
+  //  탭 숨김은 화면에서만 (마감보고 · 퇴원생은 서버에서도 막음). 못 불러오면 예전처럼 모두 보여요.
+  S.perm = null;
+  const tabKey = (b) => b.id.slice(3).toLowerCase();          // tabAtt → att
+  function tabAllowed(t) { return t === 'staff' ? !!S.isAdmin : (S.isAdmin || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
+  async function loadPerm() {
+    try { const { data, error } = await db.rpc('work_my_perm'); if (error) throw error; S.perm = data || null; }
+    catch (e) { S.perm = null; }
+    applyPerm();
+  }
+  function applyPerm() {
+    // 쓸 수 있는 탭이 하나도 없는 묶음 메뉴는 숨김
+    $('grpNav').querySelectorAll('[data-g]').forEach(g => {
+      const any = [...$('subNav').querySelectorAll(`[data-g="${g.dataset.g}"]`)].some(b => tabAllowed(tabKey(b)));
+      g.classList.toggle('hidden', !any);
+    });
+    if (!S.data) return;                                        // 첫 화면은 불러온 뒤에 맞춤
+    if (!tabAllowed(S.tab)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b) b.click(); }
+    else setTab(S.tab);
   }
 
   // ---------- 실시간: 태블릿에서 저장하면 바로 알림 ----------
@@ -4026,6 +4050,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
   $('nextDay').onclick = () => { S.day = addDays(S.day, 1); S.period = 0; S.absP = null; load(); };
   $('todayBtn').onclick = () => { S.day = S.today; S.period = currentPeriodIdx(); S.absP = null; load(); };
   function setTab(t) {
+    if (!tabAllowed(t)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b && tabKey(b) !== t) return b.click(); }
     S.tab = t;
     [['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
@@ -4033,14 +4058,14 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     // 묶음 메뉴: 지금 탭이 속한 묶음만 세부 메뉴에 보여요
     const g = $('subNav').querySelector('button.on').dataset.g; S.grpLast = S.grpLast || {}; S.grpLast[g] = t;
     $('grpNav').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === g));
-    $('subNav').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('hidden', b.dataset.g !== g || (!!b.dataset.admin && !S.isAdmin)));   // 관리자 탭은 관리자에게만
+    $('subNav').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('hidden', b.dataset.g !== g || (!!b.dataset.admin && !S.isAdmin) || !tabAllowed(tabKey(b))));   // 관리자 탭은 관리자에게만 · 권한 없는 탭 숨김
     const hdr = document.querySelector('header.top'); if (hdr) document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px');
     render();
   }
   $('tabAtt').onclick = () => setTab('att');
   $('grpNav').onclick = (e) => {
     const b = e.target.closest('[data-g]'); if (!b) return;
-    const usable = (x) => x && !(x.dataset.admin && !S.isAdmin);     // 관리자 탭은 관리자만
+    const usable = (x) => x && !(x.dataset.admin && !S.isAdmin) && tabAllowed(tabKey(x));     // 관리자 탭은 관리자만 · 권한 있는 탭만
     const last = (S.grpLast || {})[b.dataset.g]; const btn = last ? $('subNav').querySelector(`[data-g="${b.dataset.g}"]#tab${last[0].toUpperCase() + last.slice(1)}`) : null;
     (usable(btn) ? btn : [...$('subNav').querySelectorAll(`[data-g="${b.dataset.g}"]`)].find(usable)).click();
   };
@@ -4081,13 +4106,18 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     if (!force && T.list && Date.now() - T.at < 60e3) return renderStaff();
     T.at = Date.now();
     if (!T.list) renderStaff();
-    try { const d = await staffCall('list'); T.list = d.list || []; T.me = d.me || ''; T.err = ''; }
+    try {
+      const [d, pm] = await Promise.all([staffCall('list'), db.rpc('work_staff_perm_all').then(r => r, () => ({ error: true }))]);
+      T.list = d.list || []; T.me = d.me || ''; T.err = '';
+      T.perm = pm && !pm.error ? Object.fromEntries((pm.data || []).map(p => [p.id, p])) : null;   // null = 40단계 SQL 전
+    }
     catch (e) { T.err = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : e.message; }
     if (S.tab === 'staff') renderStaff();
   }
   const stTime = (t) => { if (!t) return ''; const d = new Date(Date.parse(t) + 9 * 3600e3).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; };
   function stBadges(x) {
-    return `${x.admin ? '<span class="tch-b" style="margin:0 4px 0 0">관리자</span>' : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
+    const p = !x.admin && S.st.perm && S.st.perm[x.id];
+    return `${x.admin ? '<span class="tch-b" style="margin:0 4px 0 0">관리자</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
   }
   function renderStaff() {
     const T = S.st;
@@ -4201,10 +4231,13 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
         ${mine ? '' : `<button type="button" class="btn-line" data-a="${x.disabled ? 'enable' : 'disable'}" style="${x.disabled ? '' : 'color:var(--late)'}">${x.disabled ? '사용 중지 해제' : '사용 중지'}</button>`}
         ${!mine && x.disabled ? '<button type="button" class="btn-line" data-a="delete" style="color:var(--late);border-color:#FCA5A5">계정 삭제</button>' : ''}</div>
         <p class="sms-note" style="margin:0">사용 중지하면 그 계정은 로그인이 막혀요(이미 열린 화면은 최대 1시간 안에 막힘). 기록은 그대로 남고, 언제든 해제할 수 있어요.${mine ? '' : ' <b>삭제</b>는 사용 중지한 계정에만 나오고, 되돌릴 수 없어요. 예전 기록에 남은 이름은 지워지지 않아요.'}</p></div>
+      ${permSection(x)}
       <div style="display:flex"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button></div>`, 560);
     d.classList.remove('hidden');
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      if (ev.target.closest('[data-preset]')) return permPreset(ev.target.closest('[data-preset]').dataset.preset);
+      if (ev.target.closest('[data-psave]')) return permSave(x, ev.target.closest('[data-psave]'));
       const b = ev.target.closest('[data-a]'); if (!b || b.disabled) return;
       const a = b.dataset.a, nm = x.name || x.id;
       const ask = { reset: `${nm} 선생님의 비밀번호를 새 임시 비밀번호로 바꿀까요? 지금 비밀번호는 더 이상 안 돼요.`,
@@ -4231,6 +4264,45 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
         loadStaff(true);
       } catch (e) { b.disabled = false; stErr(e); }
     };
+  }
+  // 기능 권한: 볼 수 있는 탭 + 업무일지 고치기 권한 (관리자는 항상 전부)
+  const PERM_TABS = [['출결', [['att', '출결'], ['abs', '미등원'], ['stat', '등원 현황']]], ['생활지도', [['sleep', '순찰'], ['edu', '교육점수'], ['kio', '태블릿 기록']]],
+    ['보고 · 시험', [['rep', '인원보고'], ['exam', '모의고사'], ['close', '마감보고 🔒']]], ['관리', [['sch', '스케줄 관리'], ['imp', '단과 관리'], ['left', '퇴원생 🔒']]],
+    ['업무일지', [['diary', '업무일지'], ['duty', '근무표'], ['plan', '일정']]]];
+  const PERM_EDIT = [['notice', '전달사항 쓰기'], ['duty', '근무표 고치기 (현황판 근무/휴무 포함)'], ['plan', '일정 · 세부내용 고치기']];
+  const PERM_PRESET = {
+    basic: { off: ['close', 'left'], edit: [] },                 // 일반 담임
+    lead:  { off: [], edit: ['duty', 'plan'] },                  // 파트장
+    all:   { off: [], edit: ['notice', 'duty', 'plan'] },        // 전체
+  };
+  function permSection(x) {
+    if (x.admin) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0">관리자는 모든 기능을 쓸 수 있어요.</p></div>';
+    if (!S.st.perm) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0;color:var(--late)">권한 SQL(work_step40)을 먼저 실행해 주세요.</p></div>';
+    const p = S.st.perm[x.id] || { tabs_off: [], notice: false, duty: false, plan: false };
+    return `<div class="sh-sec"><div class="h">기능 권한 <span style="display:flex;gap:6px"><button type="button" class="btn-line pl-sm" data-preset="basic">일반 담임</button><button type="button" class="btn-line pl-sm" data-preset="lead">파트장</button><button type="button" class="btn-line pl-sm" data-preset="all">전체</button></span></div>
+      <div class="perm-g">${PERM_TABS.map(([g, ts]) => `<div><div class="meta2" style="font-weight:700">${g}</div>${ts.map(([k, l]) => `<label class="chk"><input type="checkbox" data-ptab="${k}" ${(p.tabs_off || []).includes(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}</div>
+      <div class="meta2" style="font-weight:700">업무일지 고치기</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${p[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>
+      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 마감보고 · 퇴원생은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
+      <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">권한 저장</button></div></div>`;
+  }
+  function permPreset(k) {
+    const P = PERM_PRESET[k]; if (!P) return;
+    document.querySelectorAll('#smsDlg [data-ptab]').forEach(c => { c.checked = !P.off.includes(c.dataset.ptab); });
+    document.querySelectorAll('#smsDlg [data-pedit]').forEach(c => { c.checked = P.edit.includes(c.dataset.pedit); });
+  }
+  async function permSave(x, b) {
+    if (b.disabled) return;
+    const off = [...document.querySelectorAll('#smsDlg [data-ptab]')].filter(c => !c.checked).map(c => c.dataset.ptab);
+    const ed = Object.fromEntries([...document.querySelectorAll('#smsDlg [data-pedit]')].map(c => [c.dataset.pedit, c.checked]));
+    b.disabled = true;
+    try {
+      const { error } = await db.rpc('work_staff_perm_save', { p_login: x.id, p_tabs_off: off, p_notice: ed.notice, p_duty: ed.duty, p_plan: ed.plan });
+      if (error) throw error;
+      S.st.perm[x.id] = { id: x.id, tabs_off: off, notice: ed.notice, duty: ed.duty, plan: ed.plan };
+      toast(`${x.name || x.id} 선생님 권한을 저장했어요.`); renderStaff();
+    } catch (e) { stErr(e); }
+    finally { b.disabled = false; }
   }
   $('stAdd').onclick = () => openStaffAdd(false);
   $('stBulk').onclick = () => openStaffAdd(true);
@@ -4335,7 +4407,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     if (!D.part) { const mine = dyMine(); D.part = mine && parts.includes(mine.part) ? mine.part : (parts[0] || 'all'); }
     $('dyParts').innerHTML = [...parts, 'all'].map(p => `<button type="button" data-dp="${esc(p)}" class="${p === D.part ? 'on' : ''}">${p === 'all' ? '전체' : esc(p)}</button>`).join('');
     $('dyAdmin').classList.toggle('hidden', !me.admin);
-    $('dyNoticeEdit').classList.toggle('hidden', !me.manage);
+    $('dyNoticeEdit').classList.toggle('hidden', !(me.notice ?? me.manage));
     // KPI (명단에 있고 현황판에 넣는 선생님만 셈)
     const inPart = (m) => D.part === 'all' || m.part === D.part;
     const list = (D.data.members || []).filter(m => m.in_board && inPart(m));
@@ -4354,7 +4426,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
       return;
     }
     const stTag = (m) => { const s = dyState(m); return `<span class="st ${s === 'done' ? '' : s === 'off' ? 'empty' : 'out'}">${s === 'done' ? '작성완료' : s === 'off' ? '휴무' : '미작성'}</span>`; };
-    const dutyBtn = (m) => me.manage && !m.gone
+    const dutyBtn = (m) => (me.duty ?? me.manage) && !m.gone
       ? `<button type="button" class="btn-line dy-duty ${m.duty === '휴무' ? 'off' : ''}" data-duty="${esc(m.id)}" title="눌러서 근무 / 휴무 바꾸기">${esc(m.duty)} ▾</button>`
       : `<span class="${m.duty === '휴무' ? 'meta2' : ''}">${esc(m.duty)}</span>`;
     const nm = (m) => `<b>${esc(m.name)}</b>${m.title ? ` <small class="meta2">${esc(m.title)}</small>` : ''}${m.id === me.id ? ' <small class="meta2">나</small>' : ''}${m.gone ? ' <small class="meta2">명단 밖</small>' : ''}`;
@@ -4371,7 +4443,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
         }).join('')}</tbody></table></div>`
       : `<div class="mlist">${list.map(m => {
           const g = D.part === 'all' && m.part !== last ? `<div class="mgrp-h"><span>${esc(m.part)}</span></div>` : ''; last = m.part;
-          return g + `<div class="ex-card"><div class="ex-h">${nm(m)}<span style="margin-left:auto;display:flex;gap:6px;align-items:center">${me.manage && !m.gone ? dutyBtn(m) : ''}${stTag(m)}</span></div>
+          return g + `<div class="ex-card"><div class="ex-h">${nm(m)}<span style="margin-left:auto;display:flex;gap:6px;align-items:center">${(me.duty ?? me.manage) && !m.gone ? dutyBtn(m) : ''}${stTag(m)}</span></div>
             ${m.diary ? `<div class="dy-sec"><div class="h">금일 주요 업무 · 상담 ${m.diary.counsel}건</div>${txt(m.diary.main_work)}</div>
               ${m.diary.special ? `<div class="dy-sec"><div class="h">특이사항</div>${txt(m.diary.special)}</div>` : ''}
               ${m.diary.handover ? `<div class="dy-sec"><div class="h">인계사항</div>${txt(m.diary.handover)}</div>` : ''}
@@ -4453,7 +4525,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
   });
   // 전달사항 쓰기
   $('dyNoticeEdit').onclick = () => {
-    const D = S.dy; if (!D.data?.me.manage) return;
+    const D = S.dy; if (!(D.data?.me.notice ?? D.data?.me.manage)) return;
     const parts = [...dyParts(), '전체'];
     let part = D.part === 'all' ? '전체' : D.part;
     const d = $('smsDlg');
@@ -4501,12 +4573,11 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
         <td><input class="sms-in dy-in" data-f="sort" type="number" value="${+x.sort || 100}" style="width:72px"></td>
         <td><input class="sms-in dy-in" data-f="title" value="${esc(x.title)}" placeholder="파트장 등" style="width:96px"></td>
         <td style="text-align:center"><input type="checkbox" data-f="in_board" ${x.in_board ? 'checked' : ''}></td>
-        <td style="text-align:center"><input type="checkbox" data-f="can_notice" ${x.can_notice ? 'checked' : ''}></td>
         <td><button type="button" class="btn-line" data-msave style="min-height:36px">저장</button></td></tr>`;
     d.querySelector('.sheet-box').innerHTML = `<div class="grab"></div><div class="sh-head"><div><div class="t1">업무일지를 쓰고 현황판에 나올 선생님</div><div class="t2">업무일지 명단</div></div></div>
-      <p class="sms-note" style="margin:0">명단을 체크하고 파트 · 순서(작을수록 위)를 정한 뒤 줄마다 <b>[저장]</b>을 눌러요. <b>현황판</b>을 끄면 일지는 쓰지만 작성 인원에서 빠져요(부원장 등). <b>전달사항</b>을 켜면 전달사항 쓰기 · 근무/휴무 바꾸기를 할 수 있어요. 명단에서 빼도 쓴 일지는 남아요.</p>
+      <p class="sms-note" style="margin:0">명단을 체크하고 파트 · 순서(작을수록 위)를 정한 뒤 줄마다 <b>[저장]</b>을 눌러요. <b>현황판</b>을 끄면 일지는 쓰지만 작성 인원에서 빠져요(부원장 등). 전달사항 · 근무표 · 일정 고치기 권한은 <b>[관리 → 선생님 관리]</b>에서 선생님마다 정해요. 명단에서 빼도 쓴 일지는 남아요.</p>
       <datalist id="dyPartList">${partOpts.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-      <div class="tbox" style="max-height:60vh;overflow:auto"><table class="sheet"><thead><tr><th>명단 · 이름</th><th>파트</th><th>순서</th><th>표시</th><th>현황판</th><th>전달사항</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>
+      <div class="tbox" style="max-height:60vh;overflow:auto"><table class="sheet"><thead><tr><th>명단 · 이름</th><th>파트</th><th>순서</th><th>표시</th><th>현황판</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>
       <div style="display:flex"><button type="button" class="btn-dark" data-x style="margin-left:auto">닫기</button></div>`;
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) { stClose(); return loadDiary(true); }
@@ -4515,7 +4586,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
       b.disabled = true;
       try {
         const { error } = f('member').checked
-          ? await db.rpc('work_diary_member_save', { p_login: id, p_part: f('part').value.trim(), p_sort: parseInt(f('sort').value, 10) || 100, p_title: f('title').value.trim(), p_in_board: f('in_board').checked, p_can_notice: f('can_notice').checked })
+          ? await db.rpc('work_diary_member_save', { p_login: id, p_part: f('part').value.trim(), p_sort: parseInt(f('sort').value, 10) || 100, p_title: f('title').value.trim(), p_in_board: f('in_board').checked, p_can_notice: false })
           : await db.rpc('work_diary_member_delete', { p_login: id });
         if (error) throw error;
         tr.classList.toggle('dy-nm', !f('member').checked); b.textContent = '저장됨'; setTimeout(() => { b.textContent = '저장'; b.disabled = false; }, 1200);
@@ -4680,7 +4751,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
     const keep = refresh ? Object.fromEntries(PL_F.map(f => [f[0], $('plF_' + f[0])?.value])) : null;
     const dirty = refresh && d.dataset.dirty === '1';
     d.dataset.plday = day;
-    d.innerHTML = stShell(mg ? '일정은 바로 저장돼요 · 세부내용은 [세부내용 저장]' : '보기만 할 수 있어요 (관리자 · 전달사항 담당만 고쳐요)', dayLabel(day), `
+    d.innerHTML = stShell(mg ? '일정은 바로 저장돼요 · 세부내용은 [세부내용 저장]' : '보기만 할 수 있어요 (관리자와 일정 권한을 받은 선생님만 고쳐요)', dayLabel(day), `
       <div class="sh-sec"><div class="h">일정 (주요 업무)</div>
         <div class="pl-list">${its.length ? its.map(x => `<div class="pl-row" data-pid="${x.id}">
           ${mg ? `<label class="chk" title="완료"><input type="checkbox" data-pdone ${x.done ? 'checked' : ''}></label>` : (x.done ? '✓' : '')}
