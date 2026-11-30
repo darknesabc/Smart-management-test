@@ -450,6 +450,22 @@ table.dy-t tr.dy-off td{color:var(--mute)}
 .dy-sec{display:flex;flex-direction:column;gap:2px} .dy-sec .h{font-size:12px;font-weight:700;color:var(--sub)}
 tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
 #dyMiss{font-size:13px;color:var(--sub);margin:0}
+/* 근무표 */
+table.du-t{width:auto;min-width:100%} table.du-t th,table.du-t td{padding:4px 2px;text-align:center;height:34px}
+table.du-t th.du-d{min-width:34px;font-size:12px;line-height:1.1} table.du-t th.du-d span{display:block;font-size:10px;font-weight:500}
+table.du-t .sun{color:#DC2626} table.du-t .sat{color:var(--ok)}
+table.du-t th.today{background:var(--okSoft)} table.du-t td.today{box-shadow:inset 1px 0 0 var(--ok),inset -1px 0 0 var(--ok)}
+table.du-t .du-n,table.du-t .du-n2{position:sticky;background:#fff;z-index:1;text-align:left;padding:4px 8px;white-space:nowrap}
+table.du-t th.du-n,table.du-t th.du-n2{background:#F4F5F7;z-index:3}
+table.du-t .du-n{left:0;min-width:64px;color:var(--sub);font-weight:700} table.du-t .du-n2{left:64px;min-width:120px;box-shadow:1px 0 0 var(--line)}
+table.du-t td.du-c{color:var(--ink);font-size:12px} table.du-t td.du-c.off{background:#E9ECF1;color:var(--sub);font-weight:700}
+table.du-t td.du-c.chg{outline:2px solid #F59E0B;outline-offset:-2px}
+table.du-t td.du-c button{width:100%;height:30px;border:0;background:transparent;font:inherit;color:inherit;font-weight:inherit}
+table.du-t td.du-c button:hover{background:rgba(0,0,0,.06)}
+table.du-t tr.du-first td{border-top:2px solid var(--line)} table.du-t tr.du-foot td{background:#FAFBFC;font-weight:700;border-top:2px solid var(--line)}
+table.du-t .du-sum{min-width:44px;font-weight:700}
+.du-go{border:0;background:none;padding:2px 4px;font:inherit;color:inherit;font-weight:700;border-radius:6px} .du-go:hover{background:#E3E6EB}
+#duEditBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media (max-width:899px){ .dy-form,.dy-notice{grid-template-columns:minmax(0,1fr)} #dyKpis{grid-template-columns:repeat(2,minmax(0,1fr)) !important} }
 </style>
 </head>
@@ -504,6 +520,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
       <button type="button" id="tabLeft" data-g="mng" class="hidden">퇴원생</button>
       <button type="button" id="tabStaff" data-g="mng" data-admin="1" class="hidden">선생님 관리</button>
       <button type="button" id="tabDiary" data-g="work" class="hidden">업무일지</button>
+      <button type="button" id="tabDuty" data-g="work" class="hidden">근무표</button>
     </nav>
   </header>
 
@@ -727,6 +744,17 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     <p class="sms-note">위쪽 날짜를 바꾸면 그날 일지를 봐요. 모든 선생님이 현황판을 볼 수 있고, 일지는 내 것만 쓰고 고칠 수 있어요. 근무 / 휴무와 전달사항은 관리자 · 전달사항 담당이 바꿔요.</p>
   </main>
 
+  <main id="viewDuty" class="hidden">
+    <div class="toolbar">
+      <div class="seg ed-mon"><button type="button" id="duPrev" aria-label="이전 달">‹</button><b id="duMonth"></b><button type="button" id="duNext" aria-label="다음 달">›</button></div>
+      <div class="seg" id="duParts" role="group" aria-label="파트" style="flex-wrap:wrap"></div>
+      <span class="rep-acts"><button type="button" class="btn-dark hidden" id="duEdit">고치기</button><button type="button" class="btn-line" id="duReload">새로고침</button></span>
+    </div>
+    <div id="duEditBar" class="hidden"><span class="sms-note" style="margin:0">칸을 누를 때마다 <b>근무 ↔ 휴무</b>가 바뀌어요. 바꾼 칸은 주황 테두리, <b>[저장]</b>을 눌러야 반영돼요.</span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn-line" id="duCancel">취소</button><button type="button" class="btn-dark" id="duSave">저장</button></span></div>
+    <div id="duBody"></div>
+    <p class="sms-note">근 = 근무 · 휴 = 휴무 (빈 날은 근무로 봐요). 날짜를 누르면 그날 업무일지 현황판으로 가요. '근무 인원'은 현황판에 넣는 선생님만 세요. 고치기는 관리자 · 전달사항 담당만 할 수 있어요.</p>
+  </main>
+
   <main id="viewStat" class="hidden">
     <div class="toolbar"><div class="pills" id="statNote" style="color:var(--sub);font-size:13px"></div></div>
     <div class="stat-grid">
@@ -775,7 +803,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     const X = S.ex || {};
     return [S.tab, S.floor, S.day, S.hall, S.range, S.range === 'day' ? '' : S.period, S.onlyAbsent, S.q, v('fTeacher'), v('fStatus'),
       S.absMode, S.absP, S.absF, v('absT'), v('absAllDay'), S.smsR, S.smsF, v('smsT'), v('smsOut'), v('kioKind'), v('kioQ'), S.repP, S.repForm, S.repScope,
-      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.dy && S.dy.part].join('|');
+      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/')].join('|');
   }
   let scrollDepth = 0, lastViewKey = '';
   function keepScroll(fn) {
@@ -815,6 +843,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     if (S.tab === 'rep') return `${S.repScope === 'all' ? '전층 ' : ''}${S.repForm ? repFormObj().name + ' ' : ''}인원보고`;
     if (S.tab === 'close') return '마감보고';
     if (S.tab === 'staff') return '선생님 관리';
+    if (S.tab === 'duty') return `근무표 ${(S.du.month || '').slice(0, 7)}`;
     if (S.tab === 'diary') return `업무일지${S.dy.part && S.dy.part !== 'all' ? ' · ' + S.dy.part : ''}`;
     if (S.tab === 'left') return `퇴원생${S.lf.scope === 'all' ? ' · 전체 층' : ''}`;
     if (S.tab === 'edu') return `교육점수 · ${{ all: '전체', sleep: '취침 주의', late: '지각 주의', top: '10점 이상' }[S.ed.view]}${S.ed.hall === 'all' ? '' : ' · ' + S.ed.hall + '관'}`;
@@ -837,7 +866,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     }
     const main = [...document.querySelectorAll('main')].find(m => !m.classList.contains('hidden') && m.offsetParent !== null);
     document.querySelectorAll('main.fitted').forEach(m => { if (m !== main) m.classList.remove('fitted'); });
-    if (!main || !['viewAtt', 'viewAbs', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary'].includes(main.id)) return;
+    if (!main || !['viewAtt', 'viewAbs', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty'].includes(main.id)) return;
     const els = [...main.querySelectorAll(SCROLLERS)].filter(el => el.offsetParent !== null && !el.parentElement.closest(SCROLLERS));
     if (!els.length) return;
     main.classList.add('fitted');
@@ -1129,7 +1158,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     $('todayBtn').classList.toggle('hidden', isToday());
     $('nextDay').disabled = S.day >= addDays(S.today, 7);
     renderFloors();
-    if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); }
+    if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty();
   }
   function renderFloors() {
     const fl = [1, 3, 4, 5, 6, 7];
@@ -3968,7 +3997,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
   $('todayBtn').onclick = () => { S.day = S.today; S.period = currentPeriodIdx(); S.absP = null; load(); };
   function setTab(t) {
     S.tab = t;
-    [['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary']].forEach(([k, b, v]) => {
+    [['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
     });
     // 묶음 메뉴: 지금 탭이 속한 묶음만 세부 메뉴에 보여요
@@ -3998,6 +4027,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
   $('tabClose').onclick = () => { setTab('close'); loadClose(); };
   $('tabStaff').onclick = () => { if (!S.isAdmin) return; setTab('staff'); loadStaff(); };
   $('tabDiary').onclick = () => { setTab('diary'); loadDiary(); };
+  $('tabDuty').onclick = () => { setTab('duty'); loadDuty(); };
 
   // ---------- 선생님 관리 (관리자만) ----------
   //  계정 만들기 · 비밀번호 초기화 · 사용 중지는 서버 함수 staff-admin 이 해요. (서비스 키는 서버에만)
@@ -4387,7 +4417,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     const next = m.duty === '휴무' ? null : '휴무';      // 근무(기본)으로 되돌리면 기록을 지움
     if (!confirm(`${dayLabel(S.dy.day)} ${m.name} 선생님을 ${next ? '휴무' : '근무'}로 바꿀까요?`)) return;
     b.disabled = true;
-    try { const { error } = await db.rpc('work_duty_set', { p_login: m.id, p_day: S.dy.day, p_status: next }); if (error) throw error; m.duty = next || '근무'; renderDiary(); toast(`${m.name} · ${m.duty}`); }
+    try { const { error } = await db.rpc('work_duty_set', { p_login: m.id, p_day: S.dy.day, p_status: next }); if (error) throw error; m.duty = next || '근무'; S.du.at = 0; renderDiary(); toast(`${m.name} · ${m.duty}`); }
     catch (e) { b.disabled = false; toast(dyErr(e), { err: true }); }
   });
   // 전달사항 쓰기
@@ -4461,9 +4491,100 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
       } catch (e) { b.disabled = false; toast(dyErr(e), { err: true }); }
     };
   };
+
+  // ---------- 근무표 (업무일지 2단계) ----------
+  //  시트 "월간근무표"를 옮김. 모든 선생님이 보고, 관리자 · 전달사항 담당은 [고치기] → 칸 누르기 → [저장].
+  //  빈 칸 = 근무(기본), 휴무만 저장돼요. 날짜를 누르면 그날 업무일지 현황판으로 가요.
+  S.du = { month: '', data: null, err: '', at: 0, part: ls.get('dutyPart', 'all'), edit: false, ch: {}, busy: false };
+  const monthOf = (d) => d.slice(0, 7) + '-01';
+  const addMonths = (m, n) => { const t = new Date(m + 'T00:00:00Z'); t.setUTCMonth(t.getUTCMonth() + n); return t.toISOString().slice(0, 10); };
+  async function loadDuty(force) {
+    const U = S.du; if (!U.month) U.month = monthOf(S.day || S.today);
+    const m = U.month;
+    if (!force && U.data && U.data.month === m && Date.now() - U.at < 20e3) return renderDuty();
+    if (!U.data || U.data.month !== m) { U.data = null; renderDuty(); }
+    U.at = Date.now();
+    try {
+      const { data, error } = await db.rpc('work_duty_month', { p_month: m });
+      if (error) throw error;
+      if (U.month !== m) return;
+      U.data = data; U.err = '';
+    } catch (e) { if (U.month === m) U.err = /work_duty_month/.test(e.message || '') ? '근무표 SQL(work_step38)이 아직 실행되지 않았어요.' : dyErr(e); }
+    if (S.tab === 'duty') renderDuty();
+  }
+  function duStatus(id, day) {
+    const k = id + '|' + day, U = S.du;
+    if (k in U.ch) return U.ch[k] || '근무';
+    return U.offSet && U.offSet.has(k) ? '휴무' : '근무';
+  }
+  function renderDuty() {
+    const U = S.du;
+    const [y, mo] = (U.month || monthOf(S.today || '2026-01-01')).split('-');
+    $('duMonth').textContent = `${+y}년 ${+mo}월`;
+    const nCh = Object.keys(U.ch).length;
+    $('duEdit').classList.toggle('hidden', !U.data?.me.manage || U.edit);
+    $('duEditBar').classList.toggle('hidden', !U.edit);
+    $('duSave').textContent = nCh ? `저장 (${nCh}칸)` : '저장'; $('duSave').disabled = !nCh || U.busy;
+    if (!U.data) { $('duParts').innerHTML = ''; $('duBody').innerHTML = `<div class="empty-note" ${U.err ? 'style="color:var(--late)"' : ''}>${esc(U.err || '불러오는 중…')}</div>`; return; }
+    U.offSet = new Set((U.data.duty || []).filter(x => x.status === '휴무').map(x => x.id + '|' + x.day));
+    const all = U.data.members || [];
+    const parts = [...new Set(all.map(m => m.part))].sort((a, b) => a.localeCompare(b, 'ko'));
+    if (U.part !== 'all' && !parts.includes(U.part)) U.part = 'all';
+    $('duParts').innerHTML = ['all', ...parts].map(p => `<button type="button" data-up="${esc(p)}" class="${p === U.part ? 'on' : ''}">${p === 'all' ? '전체' : esc(p)}</button>`).join('');
+    const list = all.filter(m => U.part === 'all' || m.part === U.part);
+    if (!list.length) { $('duBody').innerHTML = `<div class="empty-note">업무일지 명단이 비어 있어요.${U.data.me.admin ? ' [업무일지] 탭의 <b>[명단 설정]</b>에서 선생님을 넣어 주세요.' : ''}</div>`; return; }
+    const last = +U.data.last.slice(8, 10), days = [];
+    for (let i = 1; i <= last; i++) { const d = U.month.slice(0, 8) + String(i).padStart(2, '0'); days.push({ d, i, w: new Date(d + 'T00:00:00Z').getUTCDay() }); }
+    const today = U.data.today, maxJump = addDays(S.today || today, 7);
+    const wcls = (w) => w === 0 ? 'sun' : w === 6 ? 'sat' : '';
+    const head = `<tr><th class="du-n">소속</th><th class="du-n2">담임명</th>${days.map(x => `<th class="du-d ${wcls(x.w)} ${x.d === today ? 'today' : ''}">${!U.edit && x.d <= maxJump ? `<button type="button" class="du-go" data-go="${x.d}" title="이날 업무일지 보기">${x.i}<span>${WD[x.w]}</span></button>` : `${x.i}<span>${WD[x.w]}</span>`}</th>`).join('')}<th class="du-sum">휴무</th></tr>`;
+    let lastPart = null;
+    const body = list.map(m => {
+      let off = 0;
+      const cells = days.map(x => {
+        const st = duStatus(m.id, x.d), k = m.id + '|' + x.d, chg = k in U.ch; if (st === '휴무') off++;
+        const cls = `du-c ${st === '휴무' ? 'off' : ''} ${chg ? 'chg' : ''} ${x.d === today ? 'today' : ''} ${wcls(x.w)}`;
+        return U.edit ? `<td class="${cls}"><button type="button" data-dk="${esc(k)}" aria-label="${esc(m.name)} ${x.i}일 ${st}">${st === '휴무' ? '휴' : '근'}</button></td>`
+                      : `<td class="${cls}">${st === '휴무' ? '휴' : '근'}</td>`;
+      }).join('');
+      const g = m.part !== lastPart; lastPart = m.part;
+      return `<tr class="${g ? 'du-first' : ''}"><td class="du-n">${g ? esc(m.part) : ''}</td><td class="du-n2"><b>${esc(m.name)}</b>${m.title ? ` <small class="meta2">${esc(m.title)}</small>` : ''}</td>${cells}<td class="du-sum">${off}</td></tr>`;
+    }).join('');
+    const work = days.map(x => list.filter(m => m.in_board && duStatus(m.id, x.d) === '근무').length);
+    const foot = `<tr class="du-foot"><td class="du-n"></td><td class="du-n2">근무 인원</td>${work.map((n, i) => `<td class="du-c ${wcls(days[i].w)}">${n}</td>`).join('')}<td class="du-sum"></td></tr>`;
+    $('duBody').innerHTML = `<div class="tbox du-box"><table class="sheet du-t"><thead>${head}</thead><tbody>${body}${foot}</tbody></table></div>`;
+  }
+  $('duPrev').onclick = () => { if (S.du.edit && Object.keys(S.du.ch).length && !confirm('저장하지 않은 칸이 있어요. 버리고 다른 달로 갈까요?')) return; S.du.month = addMonths(S.du.month, -1); S.du.ch = {}; S.du.edit = false; loadDuty(); };
+  $('duNext').onclick = () => { if (S.du.edit && Object.keys(S.du.ch).length && !confirm('저장하지 않은 칸이 있어요. 버리고 다른 달로 갈까요?')) return; S.du.month = addMonths(S.du.month, 1); S.du.ch = {}; S.du.edit = false; loadDuty(); };
+  $('duParts').onclick = (ev) => { const b = ev.target.closest('[data-up]'); if (!b) return; S.du.part = b.dataset.up; ls.set('dutyPart', S.du.part); renderDuty(); };
+  $('duReload').onclick = () => loadDuty(true);
+  $('duEdit').onclick = () => { if (!S.du.data?.me.manage) return; S.du.edit = true; S.du.ch = {}; renderDuty(); };
+  $('duCancel').onclick = () => { if (Object.keys(S.du.ch).length && !confirm('바꾼 칸을 모두 취소할까요?')) return; S.du.edit = false; S.du.ch = {}; renderDuty(); };
+  $('duBody').addEventListener('click', (ev) => {
+    const go = ev.target.closest('[data-go]');
+    if (go) { S.day = go.dataset.go; S.period = 0; S.absP = null; S.dy.at = 0; setTab('diary'); loadDiary(true); load(); return; }
+    const b = ev.target.closest('[data-dk]'); if (!b || !S.du.edit) return;
+    const U = S.du, k = b.dataset.dk, orig = U.offSet.has(k) ? '휴무' : '근무';
+    const next = duStatus(...k.split('|')) === '휴무' ? '근무' : '휴무';
+    if (next === orig) delete U.ch[k]; else U.ch[k] = next === '휴무' ? '휴무' : null;
+    renderDuty();
+  });
+  $('duSave').onclick = async () => {
+    const U = S.du, keys = Object.keys(U.ch); if (!keys.length || U.busy) return;
+    U.busy = true; renderDuty();
+    try {
+      const items = keys.map(k => { const [id, day] = k.split('|'); return { id, day, status: U.ch[k] }; });
+      const { error } = await db.rpc('work_duty_save_many', { p_month: U.month, p_items: items });
+      if (error) throw error;
+      U.ch = {}; U.edit = false; toast(`근무표 ${items.length}칸을 저장했어요.`);
+      S.dy.at = 0; await loadDuty(true);
+    } catch (e) { toast(dyErr(e), { err: true }); }
+    finally { U.busy = false; renderDuty(); }
+  };
+  window.addEventListener('beforeunload', (e) => { if (S.du.edit && Object.keys(S.du.ch).length) { e.preventDefault(); e.returnValue = ''; } });
   $('toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   render = keepScroll(render); renderAbs = keepScroll(renderAbs); renderSms = keepScroll(renderSms);
-  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary);
+  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty);
   wideMQ.addEventListener('change', render);
 
   // 20초마다 '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
@@ -4501,7 +4622,8 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     if (S.tab === 'abs' && S.absMode === 'sms' && Date.now() - (S.smsAt || 0) > 60e3) loadSms();
     if (S.tab === 'edu' && Date.now() - (S.ed.at || 0) > 60e3) loadEdu();   // 교육점수: 1분마다
     if (S.tab === 'close' && Date.now() - (S.cl.syncAt || 0) > 60e3) pollCloseSync();
-    if (S.tab === 'diary' && Date.now() - (S.dy.at || 0) > 60e3) loadDiary(true);   // 업무일지: 다른 선생님 작성 1분마다   // 마감보고: 다른 선생님 명렬 갱신 확인
+    if (S.tab === 'diary' && Date.now() - (S.dy.at || 0) > 60e3) loadDiary(true);
+    if (S.tab === 'duty' && !S.du.edit && Date.now() - (S.du.at || 0) > 60e3) loadDuty(true);   // 근무표: 고치는 중이 아니면 1분마다   // 업무일지: 다른 선생님 작성 1분마다   // 마감보고: 다른 선생님 명렬 갱신 확인
     if (S.tab === 'sleep' && !S.sl.busy && Date.now() - (S.sl.at || 0) > 20e3) loadSleep();   // 순찰: 다른 선생님 기록 20초마다
     if (S.tab === 'exam' && S.ex.id && !S.ex.busy && Date.now() - (S.ex.at || 0) > 15e3) loadExamSheet();   // 모의고사: 다른 선생님 체크 15초마다   // 문자 명단: 담임 제외 · 발송 기록 1분마다
     poll();
