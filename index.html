@@ -4284,7 +4284,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     $('dyKpis').innerHTML = [['전체 인원', roster.length + '명'], ['작성 완료', n.done + '명'], ['휴무', n.off + '명'], ['미작성', n.todo + '명'], ['제출 진행률', rate.toFixed(1) + '%']]
       .map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
     const miss = roster.filter(m => dyState(m) === 'todo');
-    $('dyMiss').innerHTML = roster.length ? (miss.length ? `<b>미작성</b> ${miss.map(m => esc(m.name)).join(', ')}` : '근무하는 선생님이 모두 업무일지를 작성했어요.') : '';
+    $('dyMiss').innerHTML = !roster.length ? '' : miss.length ? `<b>미작성</b> ${miss.map(m => esc(m.name)).join(', ')}` : need > 0 ? '근무하는 선생님이 모두 업무일지를 작성했어요.' : '이날 근무하는 선생님이 없어요. (모두 휴무)';
     renderDiaryNotice();
     renderDiaryMine();
     // 현황판
@@ -4294,7 +4294,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     }
     const stTag = (m) => { const s = dyState(m); return `<span class="st ${s === 'done' ? '' : s === 'off' ? 'empty' : 'out'}">${s === 'done' ? '작성완료' : s === 'off' ? '휴무' : '미작성'}</span>`; };
     const dutyBtn = (m) => me.manage && !m.gone
-      ? `<button type="button" class="btn-line dy-duty ${m.duty === '휴무' ? 'off' : ''}" data-duty="${esc(m.id)}" title="눌러서 근무 / 휴무 바꾸기">${esc(m.duty)}</button>`
+      ? `<button type="button" class="btn-line dy-duty ${m.duty === '휴무' ? 'off' : ''}" data-duty="${esc(m.id)}" title="눌러서 근무 / 휴무 바꾸기">${esc(m.duty)} ▾</button>`
       : `<span class="${m.duty === '휴무' ? 'meta2' : ''}">${esc(m.duty)}</span>`;
     const nm = (m) => `<b>${esc(m.name)}</b>${m.title ? ` <small class="meta2">${esc(m.title)}</small>` : ''}${m.id === me.id ? ' <small class="meta2">나</small>' : ''}${m.gone ? ' <small class="meta2">명단 밖</small>' : ''}`;
     const txt = (v) => v ? `<div class="dy-txt">${esc(v)}</div>` : '<span style="color:var(--mute)">–</span>';
@@ -4385,6 +4385,7 @@ tr.dy-nm td{opacity:.6} .dy-in{height:36px;font-size:14px;padding:0 8px}
     const b = ev.target.closest('[data-duty]'); if (!b || b.disabled) return;
     const m = (S.dy.data?.members || []).find(x => x.id === b.dataset.duty); if (!m) return;
     const next = m.duty === '휴무' ? null : '휴무';      // 근무(기본)으로 되돌리면 기록을 지움
+    if (!confirm(`${dayLabel(S.dy.day)} ${m.name} 선생님을 ${next ? '휴무' : '근무'}로 바꿀까요?`)) return;
     b.disabled = true;
     try { const { error } = await db.rpc('work_duty_set', { p_login: m.id, p_day: S.dy.day, p_status: next }); if (error) throw error; m.duty = next || '근무'; renderDiary(); toast(`${m.name} · ${m.duty}`); }
     catch (e) { b.disabled = false; toast(dyErr(e), { err: true }); }
