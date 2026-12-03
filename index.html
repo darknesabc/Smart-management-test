@@ -4728,14 +4728,24 @@ button.hm-n:hover{border-color:#C9CED6}
     $('dyNoticeEdit').classList.toggle('hidden', !(me.notice ?? me.manage));
     // KPI (명단에 있고 현황판에 넣는 선생님만 셈)
     const inPart = (m) => D.part === 'all' || m.part === D.part;
+    // 현황판 순서: 파트 순서는 그대로, 파트 안에서 미작성 → 작성완료 → 휴무 → 명단 밖
+    const DY_ORD = { todo: 0, done: 1, off: 2 }, pOrd = {};
     const list = (D.data.members || []).filter(m => m.in_board && inPart(m));
+    list.forEach((m, i) => { if (!(m.part in pOrd)) pOrd[m.part] = i; });
+    list.sort((a, b) => (pOrd[a.part] - pOrd[b.part]) || ((a.gone ? 3 : DY_ORD[dyState(a)]) - (b.gone ? 3 : DY_ORD[dyState(b)])));
+    // 파트 제목 줄 요약: 작성 (근무자 중) · 휴무
+    const grpSum = (part) => { const r = list.filter(m => m.part === part && !m.gone), off = r.filter(m => dyState(m) === 'off').length, dn = r.filter(m => dyState(m) === 'done').length;
+      return `${esc(part)} <span class="meta2" style="font-weight:400">· ${r.length && r.length === off ? '모두 휴무' : `작성 ${dn}/${r.length - off}${off ? ` · 휴무 ${off}명` : ''}`}</span>`; };
     const roster = list.filter(m => !m.gone);
     const n = { done: 0, off: 0, todo: 0 }; roster.forEach(m => n[dyState(m)]++);
     const need = roster.length - n.off, rate = need > 0 ? (n.done / need * 100) : 0;
     $('dyKpis').innerHTML = [['전체 인원', roster.length + '명'], ['작성 완료', n.done + '명'], ['휴무', n.off + '명'], ['미작성', n.todo + '명'], ['제출 진행률', rate.toFixed(1) + '%']]
       .map(([l, v]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
     const miss = roster.filter(m => dyState(m) === 'todo');
-    $('dyMiss').innerHTML = !roster.length ? '' : miss.length ? `<b>미작성</b> ${miss.map(m => esc(m.name)).join(', ')}` : need > 0 ? '근무하는 선생님이 모두 업무일지를 작성했어요.' : '이날 근무하는 선생님이 없어요. (모두 휴무)';
+    // 확인 줄: 미작성 · 휴무를 한 줄에 (휴무 없으면 뒷부분 생략)
+    const offs = roster.filter(m => dyState(m) === 'off'), offTxt = offs.map(m => esc(m.name)).join(', ');
+    $('dyMiss').innerHTML = !roster.length ? '' : need <= 0 ? `이날은 모두 휴무 (${offTxt})`
+      : (miss.length ? `<b>미작성</b> ${miss.map(m => esc(m.name)).join(', ')}` : '✓ 근무자 모두 작성 완료') + (offs.length ? ` · <b>휴무</b> ${offTxt}` : '');
     renderDiaryNotice();
     renderDiaryMine();
     // 현황판
@@ -4751,16 +4761,16 @@ button.hm-n:hover{border-color:#C9CED6}
     const txt = (v) => v ? `<div class="dy-txt">${esc(v)}</div>` : '<span style="color:var(--mute)">–</span>';
     let last = null;
     $('dyBody').innerHTML = S.wide
-      ? `<div class="tbox"><table class="sheet dy-t"><thead><tr><th>담임명</th><th>파트</th><th>근무</th><th>금일 주요 업무</th><th>상담</th><th>특이사항</th><th>인계사항</th><th>작성 상태</th></tr></thead><tbody>${list.map(m => {
-          const g = D.part === 'all' && m.part !== last ? `<tr class="grp"><td colspan="8">${esc(m.part)}</td></tr>` : ''; last = m.part;
+      ? `<div class="tbox"><table class="sheet dy-t"><thead><tr><th>담임명</th><th>근무</th><th>금일 주요 업무</th><th>상담</th><th>특이사항</th><th>인계사항</th><th>작성 상태</th></tr></thead><tbody>${list.map(m => {
+          const g = D.part === 'all' && m.part !== last ? `<tr class="grp"><td colspan="7">${grpSum(m.part)}</td></tr>` : ''; last = m.part;
           const off = dyState(m) === 'off';
-          return g + `<tr class="${off ? 'dy-off' : ''}"><td>${nm(m)}</td><td>${esc(m.part)}</td><td>${dutyBtn(m)}</td>
+          return g + `<tr class="${off ? 'dy-off' : ''}"><td>${nm(m)}</td><td>${dutyBtn(m)}</td>
             <td class="dy-w">${m.diary ? txt(m.diary.main_work) : off ? '–' : '<span style="color:var(--late)">미작성</span>'}</td>
             <td class="num">${m.diary ? m.diary.counsel : '–'}</td><td class="dy-w2">${m.diary ? txt(m.diary.special) : '–'}</td><td class="dy-w2">${m.diary ? txt(m.diary.handover) : '–'}</td>
             <td>${stTag(m)}${m.diary ? `<div class="meta2">${esc(dyTime(m.diary.updated_at))}</div>` : ''}</td></tr>`;
         }).join('')}</tbody></table></div>`
       : `<div class="mlist">${list.map(m => {
-          const g = D.part === 'all' && m.part !== last ? `<div class="mgrp-h"><span>${esc(m.part)}</span></div>` : ''; last = m.part;
+          const g = D.part === 'all' && m.part !== last ? `<div class="mgrp-h"><span>${grpSum(m.part)}</span></div>` : ''; last = m.part;
           return g + `<div class="ex-card"><div class="ex-h">${nm(m)}<span style="margin-left:auto;display:flex;gap:6px;align-items:center">${(me.duty ?? me.manage) && !m.gone ? dutyBtn(m) : ''}${stTag(m)}</span></div>
             ${m.diary ? `<div class="dy-sec"><div class="h">금일 주요 업무 · 상담 ${m.diary.counsel}건</div>${txt(m.diary.main_work)}</div>
               ${m.diary.special ? `<div class="dy-sec"><div class="h">특이사항</div>${txt(m.diary.special)}</div>` : ''}
