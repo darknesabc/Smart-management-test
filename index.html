@@ -754,7 +754,7 @@ button.hm-n:hover{border-color:#C9CED6}
     </div>
     <p class="sms-note" id="edNote" style="margin:0"></p>
     <div id="edBody"></div>
-    <div class="legend"><span>지각 = 출결 지각 · 태블릿 지각 (하루 1점) · 미등원 문자 2번 = 무단지각 5점 · 3번 = 무단결석 7점 (같은 날은 큰 것 하나만) · 취침 하루 3회마다 1점 · 7점 이상 항목(핸드폰 · 전자기기 · 무단이탈 · 무단결석)은 누적, 나머지는 매월 1일 초기화</span><span>점수 칸: 이번 달 다음에 <b style="color:#6B21A8">누적</b>(보라색) · 학생을 누르면 내역과 제외</span></div>
+    <div class="legend"><span>지각 = 출결 지각 · 태블릿 지각 (하루 1점) · 1교시 결석 후 출석 · 미등원 문자 1번 = 지각 1점 · 2번 = 무단지각 5점 · 3번 = 무단결석 7점 (같은 날은 큰 것 하나만) · 취침 하루 3회마다 1점 · 7점 이상 항목(핸드폰 · 전자기기 · 무단이탈 · 무단결석)은 누적, 나머지는 매월 1일 초기화</span><span>점수 칸: 이번 달 다음에 <b style="color:#6B21A8">누적</b>(보라색) · 학생을 누르면 내역과 제외</span></div>
   </main>
 
   <main id="viewLeft" class="hidden">
@@ -1133,7 +1133,8 @@ button.hm-n:hover{border-color:#C9CED6}
     if (x < 8 * 60 + 30) return 1; if (x < 10 * 60 + 10) return 2; if (x < 12 * 60 + 10) return 3; if (x < 14 * 60 + 30) return 4;
     if (x < 15 * 60 + 50) return 5; if (x < 17 * 60 + 30) return 6; if (x < 20 * 60 + 10) return 7; return 8;
   }
-  function ingestExtras(data) {
+  function ingestExtras(data) { S.extras = buildExtras(data, S.day); }
+  function buildExtras(data, day) {
     const ex = {};   // ex[학번][교시0~7] = [{type, text}]
     const put = (sid, p, item) => { ((ex[sid] ||= {})[p - 1] ||= []).push(item); };
     (data?.survey || []).forEach(v => {
@@ -1150,7 +1151,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (reason.includes('상담') && canceled.has(m.return_period)) return;
       let tDate = m.move_date, tTime = m.move_time;
       if (reason.includes('상담') && m.return_period && m.return_period.includes('-')) { const parts = m.return_period.split(' '); tDate = parts[0]; if (parts[1]) tTime = parts[1]; }
-      if (tDate !== S.day) return;
+      if (tDate !== day) return;
       let rp = parseInt(m.return_period, 10) || 0; if (m.return_period === '복귀안함') rp = 8;
       const sp = periodFromTime(tTime);
       if (reason.includes('상담') || String(m.return_period || '').includes('-')) rp = sp;
@@ -1160,7 +1161,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (rp > 0) { for (let p = (sp > 0 ? sp : rp); p <= rp; p++) put(m.student_id, p, { type: 'move', text, reason }); }
       else put(m.student_id, sp > 0 ? sp : 1, { type: 'move', text, reason });
     });
-    S.extras = ex;
+    return ex;
   }
   async function loadExtras() {
     try { const { data, error } = await db.rpc('work_day_extras', { p_day: S.day, p_floor: S.floor }); if (error) throw error; ingestExtras(data); S.extrasAt = Date.now(); }
@@ -1173,6 +1174,9 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   function tagsHtml(list) { return list.map(x => `<span class="rtag ${x.type}">${esc(x.text)}</span>`).join(''); }
   function setChar(s, i, c) { return s.slice(0, i) + c + s.slice(i + 1); }
+  function firstLateAt(r) { if (codeOf(r, 0) !== '3' || reasonsOf(r, 0).length) return 0; const k = [1, 2, 3, 4, 5, 6, 7].find(i => ['1', '2'].includes(codeOf(r, i))); return k ? k + 1 : 0; }   // 온 교시 (0 = 해당 없음)
+  function firstExd(r) { const e = (((S.sms && S.sms.exclude) || []).find(x => x.student_id === r.id)); return !!(e && (e.rounds || []).includes(1)); }
+  const firstTag = (r) => firstLateAt(r) && !firstExd(r) ? '<span class="rtag" style="background:#FFF4E5;color:#9A3412;margin-left:6px" title="1교시 결석 후 출석 · 교육점수 지각 1점">지각으로 계산됨</span>' : '';
   function codeOf(r, i) { const a = S.att[r.id]; return a ? a.codes[i] : '3'; }
   function schedOf(r, i) { return (S.sched[r.id] && S.sched[r.id][i]) || []; }
   function schedTitle(r, i) { return schedOf(r, i).map(x => x.title).join(', '); }
@@ -1316,7 +1320,7 @@ button.hm-n:hover{border-color:#C9CED6}
         let g = '';
         if (S.hall === 'all' && r.hall !== lastHall) { lastHall = r.hall; g = `<tr class="grp"><td colspan="${day ? 15 : 10}">${S.floor}-${r.hall}관</td></tr>`; }
         if (r.empty) return g + `<tr class="empty"><td class="num"><b>${esc(r.seat)}</b></td><td>${stHtml(r)}</td><td colspan="${day ? 13 : 8}"></td></tr>`;
-        const info = `<td class="num"><b>${esc(r.seat)}</b></td><td>${stHtml(r)}</td><td><button type="button" class="name-btn" data-open="${esc(r.id)}">${esc(r.name)}</button></td><td class="num">${esc(r.id)}</td><td>${esc(r.teacher)}</td><td>${esc(r.gender)}</td><td>${esc(r.grade)}</td>`;
+        const info = `<td class="num"><b>${esc(r.seat)}</b></td><td>${stHtml(r)}</td><td><button type="button" class="name-btn" data-open="${esc(r.id)}">${esc(r.name)}</button>${firstTag(r)}</td><td class="num">${esc(r.id)}</td><td>${esc(r.teacher)}</td><td>${esc(r.gender)}</td><td>${esc(r.grade)}</td>`;
         if (day) return g + `<tr>${info}${PT.map((p, i) => `<td class="c ${i === curIdx ? 'cur' : ''}">${cellHtml(r, i, false, false)}</td>`).join('')}</tr>`;
         const rsn = reasonsOf(r, S.period); const memo = memoOf(r, S.period);
         return g + `<tr>${info}<td style="white-space:normal;max-width:320px">${rsn.length ? tagsHtml(rsn) : '<span style="color:var(--mute)">–</span>'}</td><td class="c cur">${cellHtml(r, S.period, true, false)}</td><td style="color:var(--sub);max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(memo)}</td></tr>`;
@@ -1336,7 +1340,7 @@ button.hm-n:hover{border-color:#C9CED6}
           const exList = day ? exAll : ((S.extras || {})[r.id]?.[P] || []);
           const memo = day ? '' : memoOf(r, P);
           return `<div class="mrow"><div class="mtop"><span class="mseat">${esc(r.seat.replace(/^\d+-/, ''))}</span>
-            <div class="minfo"><span class="mname"><button type="button" class="name-btn" data-open="${esc(r.id)}">${esc(r.name)}</button> ${stHtml(r)}</span>
+            <div class="minfo"><span class="mname"><button type="button" class="name-btn" data-open="${esc(r.id)}">${esc(r.name)}</button> ${stHtml(r)}${firstTag(r)}</span>
               <span class="mmeta num">${esc(r.id)} · ${esc(r.teacher)} · ${esc(r.gender)} · ${esc(r.grade)}</span>
               ${schLine ? `<span class="msch">스케줄 · ${esc(schLine)}</span>` : ''}${exList.length ? `<span>${tagsHtml(exList)}</span>` : ''}${memo ? `<span class="mmeta">메모 · ${esc(memo)}</span>` : ''}</div>
             ${day ? '' : cellHtml(r, P, false, false, { style: 'width:72px;min-height:46px;font-size:13px' })}</div>
@@ -1453,6 +1457,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const c = smsCompute();
     if (c.notYet) { $('smsBody').innerHTML = `<div class="empty-note">${c.R}교시는 아직 시작 전이에요.</div>`; return; }
     if (c.sentIds.size) return renderSmsSent(c);
+    if (c.R === 1) { const ids = smsFirst(c).ids; c.skipped = c.skipped.filter(x => !ids.has(x.r.id)); }
     const noPhone = c.targets.filter(x => !phoneOf(x.r)).length;
     // 위 숫자 카드를 누르면 그 목록만 (다시 누르면 전체)
     const cnt = { target: c.targets.length, nophone: noPhone, skip: c.skipped.length };
@@ -1461,6 +1466,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const kb = (k, label, n, color) => `<button type="button" class="kpi ${F === k ? 'on' : ''}" data-sf="${k}" aria-pressed="${F === k}" ${n ? '' : 'disabled'}>
         <div class="l">${label}<span class="go">${F === k ? '보는 중' : '보기 ›'}</span></div><div class="v" style="color:${color}">${n}명</div></button>`;
     const showT = F !== 'skip', showS = !F || F === 'skip';
+    const fs = smsFirst(c); c.skipped = c.skipped.filter(x => !fs.ids.has(x.r.id));
     const tList = F === 'nophone' ? c.targets.filter(x => !phoneOf(x.r)) : c.targets;
     const mine = c.sent.filter(x => x.round === c.R);
     const rule = (c.R === 1 ? '1교시 결석 중에서 이동 · 설문 · 스케줄 · 2교시 출석 · 담임 제외를 뺀 학생이에요.' : `${c.R}교시 결석 중에서 이동 · 설문 · 스케줄 · 담임 제외를 뺀 학생이에요.`) + ' 빠진 학생도 "발송에 추가"로 넣을 수 있어요.';
@@ -1486,8 +1492,19 @@ button.hm-n:hover{border-color:#C9CED6}
       <div class="fit" style="display:flex;flex-direction:column;gap:12px">
         ${showT ? `<section class="abs-sec"><h3><span style="color:var(--late)">${F === 'nophone' ? `연락처 없는 학생 ${tList.length}명` : `문자 보낼 학생 ${c.targets.length}명`}</span><small>${F === 'nophone' ? '문자를 못 받아요. 다른 연락 방법이 필요해요' : '학부모 연락처로 보내요'}</small></h3>
           ${tList.length ? tList.map(x => row(x, false)).join('') : '<div style="padding:20px;color:var(--sub)">보낼 학생이 없어요.</div>'}</section>` : ''}
+        ${showS ? fs.html : ''}
         ${showS && c.skipped.length ? `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${c.skipped.length}명</span><small>빠진 이유</small></h3>${c.skipped.map(x => row(x, true)).join('')}</section>` : ''}
       </div>`;
+  }
+  function smsFirst(c) {           // 1교시 문자 화면에만
+    if (c.R !== 1) return { ids: new Set(), html: '' };
+    const t = $('smsT').value, list = S.rows.filter(r => !r.empty && (!t || r.teacher === t) && firstLateAt(r));
+    const rowH = (r) => { const e = c.ex[r.id], exd = !!(e && (e.rounds || []).includes(1));
+      return `<div class="arow2" style="${exd ? 'opacity:.6' : ''}"><span class="num" style="width:64px;font-weight:700">${esc(r.seat)}</span>
+        <div class="who2"><b><button type="button" class="name-btn" data-open="${esc(r.id)}" style="${exd ? 'text-decoration:line-through' : ''}">${esc(r.name)}</button></b><span class="tch-b">${esc(r.teacher)}</span><div class="meta2 num">${esc(r.id)}</div>
+        <div><span class="rtag att">1교시 결석 → ${firstLateAt(r)}교시 출석</span>${exd ? `<span class="rtag tch">담임 제외 · 점수 안 들어감</span>${e.reason || e.by ? `<span class="rtag out">${esc((e.reason ? e.reason + ' · ' : '') + (e.by || ''))}</span>` : ''}` : '<span class="rtag" style="background:#FFF4E5;color:#9A3412">지각 1점</span>'}</div></div>
+        <span></span><button type="button" class="btn-line" data-smsx="${esc(r.id)}" data-smsxr="1">${exd ? '제외 바꾸기' : '담임 제외'}</button></div>`; };
+    return { ids: new Set(list.map(r => r.id)), html: list.length ? `<section class="abs-sec"><h3><span style="color:#9A3412">1교시 결석 후 출석 ${list.length}명 · 지각 1점</span><small>문자는 안 가요. 사정이 있으면 담임 제외를 눌러 주세요</small></h3>${list.map(rowH).join('')}</section>` : '' };
   }
   function smsRow(x, skip) {
     return `<div class="arow2">
@@ -1514,7 +1531,8 @@ button.hm-n:hover{border-color:#C9CED6}
       return { id, r: r || { seat: '', name: id, id, teacher: '' }, gone: !r, exd, why };
     }).filter(x => !t || x.r.teacher === t).sort((a, b) => a.gone - b.gone || cmpSeat(a.r.seat, b.r.seat));
     const exN = sentRows.filter(x => x.exd).length;
-    const skipped = c.skipped.filter(x => !c.sentIds.has(x.r.id));
+    const fs = smsFirst(c);
+    const skipped = c.skipped.filter(x => !c.sentIds.has(x.r.id) && !fs.ids.has(x.r.id));
     const cnt = { sent: sentRows.length, new: c.fresh.length, skip: skipped.length };
     if (S.smsF && !cnt[S.smsF]) S.smsF = '';
     const F = S.smsF || '';
@@ -1550,6 +1568,7 @@ button.hm-n:hover{border-color:#C9CED6}
         ${showN && c.fresh.length ? `<section class="abs-sec"><h3><span style="color:var(--late)">미발송 ${c.fresh.length}명</span><small>보낸 뒤 새로 대상이 된 학생</small></h3>${c.fresh.map(x => smsRow(x, false)).join('')}</section>` : ''}
         ${showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
           ${sentRows.length ? sentRows.map(sentRow).join('') : '<div style="padding:20px;color:var(--sub)">이 담임 학생은 보낸 명단에 없어요.</div>'}</section>` : ''}
+        ${showS ? fs.html : ''}
         ${showS && skipped.length ? `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${skipped.length}명</span><small>빠진 이유</small></h3>${skipped.map(x => smsRow(x, true)).join('')}</section>` : ''}
       </div>`;
   }
@@ -1563,7 +1582,7 @@ button.hm-n:hover{border-color:#C9CED6}
   $('smsBody').addEventListener('click', async (e) => {
     const o = e.target.closest('[data-open]'); if (o) return openDetail(o.dataset.open, S.smsR - 1);
     const f = e.target.closest('[data-sf]'); if (f) { if (f.disabled) return; S.smsF = S.smsF === f.dataset.sf ? '' : f.dataset.sf; return renderSms(); }
-    const x = e.target.closest('[data-smsx]'); if (x) return openSmsEx(x.dataset.smsx);
+    const x = e.target.closest('[data-smsx]'); if (x) return openSmsEx(x.dataset.smsx, x.dataset.smsxr ? [+x.dataset.smsxr] : null);
     const ad = e.target.closest('[data-smsadd],[data-smsaddoff]');
     if (ad) {
       const on = !!ad.dataset.smsadd, id = ad.dataset.smsadd || ad.dataset.smsaddoff, R = S.smsR, day = S.day;
@@ -1634,10 +1653,10 @@ button.hm-n:hover{border-color:#C9CED6}
       }
     };
   }
-  function openSmsEx(id) {
+  function openSmsEx(id, defR) {
     const r = S.rows.find(x => x.id === id); if (!r) return;
     const e = ((S.sms && S.sms.exclude) || []).find(x => x.student_id === id);
-    const on = e ? e.rounds : ROUNDS;
+    const on = e ? e.rounds : (defR || ROUNDS);
     const d = $('smsDlg');
     d.innerHTML = `<div class="sheet-box"><div class="grab"></div>
       <div class="sh-head"><div><div class="t1">${esc(r.seat)} · ${esc(r.teacher)} · ${esc(dayLabel(S.day))}</div><div class="t2">${esc(r.name)} 문자 제외</div></div></div>
@@ -2763,7 +2782,13 @@ button.hm-n:hover{border-color:#C9CED6}
       o.ev.push({ day, reason, pts: EDU_POINTS[reason], cum: EDU_CUM.includes(reason), src: source === 'patrol' ? '순찰' : source === 'kiosk' ? '태블릿' : '기록' });
     });
     (D.late || []).forEach(([id, day]) => bump(id, day, 1, '출결 지각'));
-    (D.sms || []).forEach(([id, day, n]) => { if (day < D.from && n < 3) return; if (n >= 3) bump(id, day, 3, '미등원 문자 3번'); else if (n >= 2) bump(id, day, 2, '미등원 문자 2번'); });
+    (D.sms || []).forEach(([id, day, n]) => { if (day < D.from && n < 3) return; if (n >= 3) bump(id, day, 3, '미등원 문자 3번'); else if (n >= 2) bump(id, day, 2, '미등원 문자 2번'); else if (n >= 1) bump(id, day, 1, '미등원 문자 1번'); });
+    // 1교시 결석 후 출석 = 지각 (45단계). 서버가 1교시 결석 · 뒤 교시 출석 · 담임 제외 아님을 골라 주고, 이동 · 설문 · 스케줄은 미등원 명단과 같은 계산으로 여기서 뺌
+    (D.first || []).forEach(g => {
+      if (!g || g.day < D.from) return;
+      const ex = buildExtras(g, g.day), sch = new Set((g.sched || []).map(x => x.student_id));
+      (g.ids || []).forEach(id => { if (!sch.has(id) && !((ex[id] || {})[0] || []).length) bump(id, g.day, 1, '1교시 결석 후 출석'); });
+    });
     Object.entries(by).forEach(([id, o]) => {
       Object.entries(o.lateDay).forEach(([day, x]) => { const r = lvName[x.lv]; if (day < D.from && !EDU_CUM.includes(r)) return; o.ev.push({ day, reason: r, pts: EDU_POINTS[r], cum: EDU_CUM.includes(r), src: x.src }); });
       o.voided = o.ev.filter(e => voidKey.has(`${id}|${e.day}|${e.reason}`));
