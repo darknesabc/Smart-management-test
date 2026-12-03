@@ -4857,32 +4857,43 @@ button.hm-n:hover{border-color:#C9CED6}
     const parts = [...dyParts(), '전체'];
     let part = D.part === 'all' ? '전체' : D.part;
     const d = $('smsDlg');
-    const fill = () => {
-      const ns = D.data.notices || [];
-      DY_KIND.forEach(([k]) => { const x = ns.find(n => n.kind === k && n.part === part); $('dyN_' + k).value = x ? x.body : ''; });
-    };
+    // 파트마다 쓰던 글을 따로 기억 (파트를 바꿔도 안 사라짐) → [저장] 한 번에 고친 파트 모두 저장
+    const ns0 = D.data.notices || [];
+    const orig = (pt, k) => { const x = ns0.find(n => n.kind === k && n.part === pt); return x ? x.body : ''; };
+    const drafts = {};
+    parts.forEach(pt => { drafts[pt] = {}; DY_KIND.forEach(([k]) => { drafts[pt][k] = orig(pt, k); }); });
+    const changed = (pt) => DY_KIND.some(([k]) => drafts[pt][k].trim() !== orig(pt, k));
+    const dirtyParts = () => parts.filter(changed);
+    const fill = () => { DY_KIND.forEach(([k]) => { $('dyN_' + k).value = drafts[part][k]; }); };
+    const marks = () => d.querySelectorAll('[data-np]').forEach(x => { x.innerHTML = esc(x.dataset.np) + (changed(x.dataset.np) ? ' <span style="color:var(--late);font-size:11px">● 수정됨</span>' : ''); });
     d.innerHTML = stShell(`${dayLabel(D.day)} 기준 · 주간은 그 주(월~일), 월간은 그달 전체에 보여요`, '부원장 전달사항', `
       <div class="sh-sec"><div class="h">파트</div><div class="seg" id="dyNP" style="flex-wrap:wrap">${parts.map(p => `<button type="button" data-np="${esc(p)}" class="${p === part ? 'on' : ''}">${esc(p)}</button>`).join('')}</div></div>
-      ${DY_KIND.map(([k, label]) => `<label class="sh-sec"><span class="h">${label}</span><textarea id="dyN_${k}" rows="3" maxlength="4000"></textarea></label>`).join('')}
-      <p class="sms-note" style="margin:0">'전체'에 쓰면 모든 파트 현황판에 보여요. 칸을 비우고 저장하면 지워져요.</p>
+      ${DY_KIND.map(([k, label]) => `<label class="sh-sec"><span class="h">${label}</span><textarea id="dyN_${k}" data-nk="${k}" rows="3" maxlength="4000"></textarea></label>`).join('')}
+      <p class="sms-note" style="margin:0">'전체'에 쓰면 모든 파트 현황판에 보여요. 칸을 비우고 저장하면 지워져요. 파트를 바꿔도 쓰던 글은 남아 있고, [저장]을 누르면 고친 파트가 모두 저장돼요.</p>
       <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-go>저장</button></div>`, 560);
     d.classList.remove('hidden'); fill();
+    d.oninput = (ev) => { const t = ev.target.closest('[data-nk]'); if (!t) return; drafts[part][t.dataset.nk] = t.value; marks(); };
     d.onclick = async (ev) => {
-      if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      if (ev.target === d || ev.target.closest('[data-x]')) {
+        const dp = dirtyParts();
+        if (dp.length && !confirm(`저장 안 한 글이 있어요. (${dp.join(', ')})\n저장하지 않고 닫을까요?`)) return;
+        d.oninput = null; return stClose();
+      }
       const p = ev.target.closest('[data-np]');
       if (p) { part = p.dataset.np; d.querySelectorAll('[data-np]').forEach(x => x.classList.toggle('on', x === p)); return fill(); }
       const b = ev.target.closest('[data-go]'); if (!b || b.disabled) return;
+      const dp = dirtyParts();
+      if (!dp.length) { d.oninput = null; return stClose(); }
       b.disabled = true;
       try {
-        const ns = D.data.notices || [];
-        for (const [k] of DY_KIND) {
-          const v = $('dyN_' + k).value.trim(), old = ns.find(n => n.kind === k && n.part === part);
-          if (v === (old ? old.body : '')) continue;
-          const { error } = await db.rpc('work_diary_notice_save', { p_part: part, p_kind: k, p_day: D.day, p_body: v });
+        for (const pt of dp) for (const [k] of DY_KIND) {
+          const v = drafts[pt][k].trim();
+          if (v === orig(pt, k)) continue;
+          const { error } = await db.rpc('work_diary_notice_save', { p_part: pt, p_kind: k, p_day: D.day, p_body: v });
           if (error) throw error;
         }
-        stClose(); toast('전달사항을 저장했어요.'); loadDiary(true);
-      } catch (e) { b.disabled = false; toast(dyErr(e), { err: true }); }
+        d.oninput = null; stClose(); toast(`전달사항을 저장했어요. (${dp.join(', ')})`); loadDiary(true);
+      } catch (e) { b.disabled = false; toast(dyErr(e), { err: true }); loadDiary(true); }
     };
   };
   // 명단 설정 (관리자만)
