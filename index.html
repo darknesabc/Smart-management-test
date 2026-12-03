@@ -1434,7 +1434,10 @@ button.hm-n:hover{border-color:#C9CED6}
       if (why.length && !forced) skipped.push({ r, why, before: [...new Set(before)], tch });
       else targets.push({ r, why: why.filter(w => !w.ex), before: [...new Set(before)], forced, by: e?.by });
     });
-    return { R, P, open, targets, skipped, sent, ex };
+    // 이 차수를 이미 보냈으면: 그때 저장된 명단(sentIds) + 보낸 뒤 새로 생긴 대상(fresh)
+    const sentIds = new Set(sent.filter(x => x.round === R).flatMap(x => x.ids || []));
+    const fresh = targets.filter(x => !sentIds.has(x.r.id));
+    return { R, P, open, targets, skipped, sent, ex, sentIds, fresh };
   }
   const phoneOf = (r) => { const v = String(((S.sms && S.sms.phones) || {})[r.id] || '').trim(); return v.replace(/\D/g, '').length >= 8 ? v : ''; };   // '-' 같은 값은 연락처 없음
   // 문자 문구: {교시} → 1차 "1, 2교시" / 4교시 / 7교시
@@ -1449,6 +1452,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (!S.sms) { $('smsBody').innerHTML = '<div class="empty-note">불러오는 중…</div>'; return; }
     const c = smsCompute();
     if (c.notYet) { $('smsBody').innerHTML = `<div class="empty-note">${c.R}교시는 아직 시작 전이에요.</div>`; return; }
+    if (c.sentIds.size) return renderSmsSent(c);
     const noPhone = c.targets.filter(x => !phoneOf(x.r)).length;
     // 위 숫자 카드를 누르면 그 목록만 (다시 누르면 전체)
     const cnt = { target: c.targets.length, nophone: noPhone, skip: c.skipped.length };
@@ -1461,16 +1465,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const mine = c.sent.filter(x => x.round === c.R);
     const rule = (c.R === 1 ? '1교시 결석 중에서 이동 · 설문 · 스케줄 · 2교시 출석 · 담임 제외를 뺀 학생이에요.' : `${c.R}교시 결석 중에서 이동 · 설문 · 스케줄 · 담임 제외를 뺀 학생이에요.`) + ' 빠진 학생도 "발송에 추가"로 넣을 수 있어요.';
     const warn = c.R === 1 && c.open < 1 ? '<p class="sms-note warn">아직 2교시 전이라 "2교시 출석" 제외가 반영되지 않았어요. 2교시 출석 체크 뒤에 명단을 뽑아 주세요.</p>' : '';
-    const row = (x, skip) => `<div class="arow2">
-        <span class="num" style="width:64px;font-weight:700">${esc(x.r.seat)}</span>
-        <div class="who2"><b><button type="button" class="name-btn" data-open="${esc(x.r.id)}">${esc(x.r.name)}</button></b><span class="tch-b">${esc(x.r.teacher)}</span>${x.r.status === '퇴원예정' ? '<span class="st out">퇴원예정</span>' : ''}
-          <div class="meta2 num">${esc(x.r.id)}</div>
-          ${(x.why.length || x.before.length || x.forced) ? `<div>${x.forced ? `<span class="rtag add">담임 추가 (${esc(x.by || '')})</span>` : ''}${tagsHtml(x.why)}${x.before.map(n => `<span class="rtag sent">${n}교시 문자 보냄</span>`).join('')}</div>` : ''}</div>
-        <span class="ph num ${phoneOf(x.r) ? '' : 'no'}">${phoneOf(x.r) ? esc(phoneOf(x.r)) : '연락처 없음'}</span>
-        ${skip ? `<span style="display:flex;gap:6px">${x.tch ? `<button type="button" class="btn-line" data-smsx="${esc(x.r.id)}">제외 바꾸기</button>` : ''}<button type="button" class="btn-line" data-smsadd="${esc(x.r.id)}" style="color:var(--late)">발송에 추가</button></span>`
-               : x.forced ? `<button type="button" class="btn-line" data-smsaddoff="${esc(x.r.id)}">추가 취소</button>`
-               : `<button type="button" class="btn-line" data-smsx="${esc(x.r.id)}">담임 제외</button>`}
-      </div>`;
+    const row = (x, skip) => smsRow(x, skip);
     $('smsBody').innerHTML = `
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         ${kb('target', `${c.R}교시 문자 대상`, c.targets.length, 'var(--late)')}
@@ -1492,6 +1487,70 @@ button.hm-n:hover{border-color:#C9CED6}
         ${showT ? `<section class="abs-sec"><h3><span style="color:var(--late)">${F === 'nophone' ? `연락처 없는 학생 ${tList.length}명` : `문자 보낼 학생 ${c.targets.length}명`}</span><small>${F === 'nophone' ? '문자를 못 받아요. 다른 연락 방법이 필요해요' : '학부모 연락처로 보내요'}</small></h3>
           ${tList.length ? tList.map(x => row(x, false)).join('') : '<div style="padding:20px;color:var(--sub)">보낼 학생이 없어요.</div>'}</section>` : ''}
         ${showS && c.skipped.length ? `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${c.skipped.length}명</span><small>빠진 이유</small></h3>${c.skipped.map(x => row(x, true)).join('')}</section>` : ''}
+      </div>`;
+  }
+  function smsRow(x, skip) {
+    return `<div class="arow2">
+        <span class="num" style="width:64px;font-weight:700">${esc(x.r.seat)}</span>
+        <div class="who2"><b><button type="button" class="name-btn" data-open="${esc(x.r.id)}">${esc(x.r.name)}</button></b><span class="tch-b">${esc(x.r.teacher)}</span>${x.r.status === '퇴원예정' ? '<span class="st out">퇴원예정</span>' : ''}
+          <div class="meta2 num">${esc(x.r.id)}</div>
+          ${(x.why.length || x.before.length || x.forced) ? `<div>${x.forced ? `<span class="rtag add">담임 추가 (${esc(x.by || '')})</span>` : ''}${tagsHtml(x.why)}${x.before.map(n => `<span class="rtag sent">${n}교시 문자 보냄</span>`).join('')}</div>` : ''}</div>
+        <span class="ph num ${phoneOf(x.r) ? '' : 'no'}">${phoneOf(x.r) ? esc(phoneOf(x.r)) : '연락처 없음'}</span>
+        ${skip ? `<span style="display:flex;gap:6px">${x.tch ? `<button type="button" class="btn-line" data-smsx="${esc(x.r.id)}">제외 바꾸기</button>` : ''}<button type="button" class="btn-line" data-smsadd="${esc(x.r.id)}" style="color:var(--late)">발송에 추가</button></span>`
+               : x.forced ? `<button type="button" class="btn-line" data-smsaddoff="${esc(x.r.id)}">추가 취소</button>`
+               : `<button type="button" class="btn-line" data-smsx="${esc(x.r.id)}">담임 제외</button>`}
+      </div>`;
+  }
+  // 이미 보낸 차수: 그때 저장된 명단을 그대로 보여 주고, 보낸 뒤 달라진 점만 표시
+  function renderSmsSent(c) {
+    const t = $('smsT').value, mine = c.sent.filter(x => x.round === c.R);
+    const sentRows = [...c.sentIds].map(id => {
+      const r = S.rows.find(z => !z.empty && z.id === id);
+      const e = c.ex[id], exd = !!(e && (e.rounds || []).includes(c.R));
+      const why = [];
+      if (exd) { why.push({ type: 'tch', text: '담임 제외 · 점수 안 들어감' }); why.push({ type: 'out', text: `${e.reason ? e.reason + ' · ' : ''}${e.by || ''}` }); }
+      if (!r) why.push({ type: 'out', text: '지금 이 층 명렬에 없음' });
+      else { const k = codeOf(r, c.P); if (k === '1') why.push({ type: 'att', text: '지금은 출석' }); else if (k === '2') why.push({ type: 'att', text: '지금은 지각' }); }
+      return { id, r: r || { seat: '', name: id, id, teacher: '' }, gone: !r, exd, why };
+    }).filter(x => !t || x.r.teacher === t).sort((a, b) => a.gone - b.gone || cmpSeat(a.r.seat, b.r.seat));
+    const exN = sentRows.filter(x => x.exd).length;
+    const skipped = c.skipped.filter(x => !c.sentIds.has(x.r.id));
+    const cnt = { sent: sentRows.length, new: c.fresh.length, skip: skipped.length };
+    if (S.smsF && !cnt[S.smsF]) S.smsF = '';
+    const F = S.smsF || '';
+    const kb = (k, label, n, color, sub) => `<button type="button" class="kpi ${F === k ? 'on' : ''}" data-sf="${k}" aria-pressed="${F === k}" ${n ? '' : 'disabled'}>
+        <div class="l">${label}<span class="go">${F === k ? '보는 중' : '보기 ›'}</span></div><div class="v" style="color:${color}">${n}명${sub ? `<small style="font-size:12px;color:var(--sub);font-weight:600"> ${sub}</small>` : ''}</div></button>`;
+    const sentRow = (x) => `<div class="arow2" style="${x.exd ? 'opacity:.6' : ''}">
+        <span class="num" style="width:64px;font-weight:700">${esc(x.r.seat)}</span>
+        <div class="who2"><b style="${x.exd ? 'text-decoration:line-through' : ''}">${x.gone ? '<span style="color:var(--sub)">이 층에 없는 학생</span>' : `<button type="button" class="name-btn" data-open="${esc(x.id)}" style="${x.exd ? 'text-decoration:line-through' : ''}">${esc(x.r.name)}</button>`}</b>${x.r.teacher ? `<span class="tch-b">${esc(x.r.teacher)}</span>` : ''}
+          <div class="meta2 num">${esc(x.id)}</div>
+          ${x.why.length ? `<div>${tagsHtml(x.why)}</div>` : ''}</div>
+        <span class="ph num ${x.gone || phoneOf(x.r) ? '' : 'no'}">${x.gone ? '' : phoneOf(x.r) ? esc(phoneOf(x.r)) : '연락처 없음'}</span>
+        ${x.gone ? '<span></span>' : `<button type="button" class="btn-line" data-smsx="${esc(x.id)}">${x.exd ? '제외 바꾸기' : '담임 제외'}</button>`}
+      </div>`;
+    const showN = !F || F === 'new', showSent = !F || F === 'sent', showS = !F || F === 'skip';
+    $('smsBody').innerHTML = `
+      <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+        ${kb('sent', `${c.R}교시 보낸 학생`, sentRows.length, 'var(--ink, #111)', exN ? `(제외 ${exN})` : '')}
+        ${kb('new', '보낸 뒤 새 대상 · 미발송', c.fresh.length, c.fresh.length ? 'var(--late)' : 'var(--mute)')}
+        ${kb('skip', '결석이지만 제외', skipped.length, 'var(--sub)')}
+      </div>
+      ${mine.map(m => `<div class="sms-sent">✓ ${esc(m.at)} ${esc(m.by)} 선생님이 ${c.R}교시 문자 발송 완료로 표시했어요 (${(m.ids || []).length}명)<button type="button" data-unsent="${m.id}">표시 취소</button></div>`).join('')}
+      <p class="sms-note">아래 "보낸 명단"은 발송 완료를 누를 때 저장된 명단 그대로예요. 보낸 뒤 담임 제외한 학생은 줄이 그어지고 교육점수에 들어가지 않아요.${c.fresh.length ? ' 보낸 뒤 새로 대상이 된 학생은 "미발송"에 따로 모았어요. 복사 · 저장 버튼은 미발송 학생만 담아요.' : ''}</p>
+      <details class="sms-tpl" ${S.tplOpen ? 'open' : ''}><summary>문자 문구 보기 · 수정 <small>${S.smsTpl ? `${esc(S.smsTpl.at)} ${esc(S.smsTpl.by)} 수정` : '<b style="color:var(--late)">이 층 문구가 아직 없어요. 수정에서 직통번호를 넣어 주세요</b>'}</small></summary>
+        <pre>${esc(smsText(c.R))}</pre><button type="button" class="btn-line" data-sa="tpledit">문구 수정</button></details>
+      ${c.fresh.length ? `<div class="sms-acts">
+        <button type="button" class="btn-dark" data-sa="text">${c.R}교시 문구 복사</button>
+        <button type="button" class="btn-line" data-sa="phones">미발송 연락처 복사</button>
+        <button type="button" class="btn-line" data-sa="list">미발송 명단 복사 · 이미지</button>
+        <button type="button" class="btn-line" data-sa="csv">미발송 엑셀 저장</button>
+        <button type="button" class="btn-dark" data-sa="sent" style="margin-left:auto">추가 발송 완료로 표시 (${c.fresh.length}명)</button>
+      </div>` : ''}
+      <div class="fit" style="display:flex;flex-direction:column;gap:12px">
+        ${showN && c.fresh.length ? `<section class="abs-sec"><h3><span style="color:var(--late)">미발송 ${c.fresh.length}명</span><small>보낸 뒤 새로 대상이 된 학생</small></h3>${c.fresh.map(x => smsRow(x, false)).join('')}</section>` : ''}
+        ${showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
+          ${sentRows.length ? sentRows.map(sentRow).join('') : '<div style="padding:20px;color:var(--sub)">이 담임 학생은 보낸 명단에 없어요.</div>'}</section>` : ''}
+        ${showS && skipped.length ? `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${skipped.length}명</span><small>빠진 이유</small></h3>${skipped.map(x => smsRow(x, true)).join('')}</section>` : ''}
       </div>`;
   }
   $('smsRound').onclick = (e) => { const b = e.target.closest('[data-sr]'); if (!b) return; S.smsR = +b.dataset.sr; renderSms(); };
@@ -1529,7 +1588,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const u = e.target.closest('[data-unsent]');
     if (u) { if (!confirm('발송 완료 표시를 취소할까요?')) return; try { const { error } = await db.rpc('work_sms_unmark_sent', { p_id: +u.dataset.unsent }); if (error) throw error; } catch (err) { toast(err.message || '취소하지 못했어요.', { err: true }); } return loadSms(); }
     const a = e.target.closest('[data-sa]'); if (!a) return;
-    const c = smsCompute(); const T = c.targets;
+    const c = smsCompute(); const more = c.sentIds.size > 0, T = more ? c.fresh : c.targets;   // 이미 보냈으면 미발송 학생만
     if (a.dataset.sa === 'text') return copyText(smsText(c.R), `${roundText(c.R)} 문자 문구를 복사했어요.`);
     if (a.dataset.sa === 'tpledit') return openTplEdit();
     if (a.dataset.sa === 'phones') {
@@ -1545,7 +1604,8 @@ button.hm-n:hover{border-color:#C9CED6}
       setTimeout(() => URL.revokeObjectURL(url), 2000); return;
     }
     if (a.dataset.sa === 'sent') {
-      if (!confirm(`${c.R}교시 문자 ${T.length}명 발송 완료로 표시할까요?`)) return;
+      if (!T.length) return;
+      if (!confirm(more ? `${c.R}교시 추가 발송 ${T.length}명을 발송 완료로 표시할까요?` : `${c.R}교시 문자 ${T.length}명 발송 완료로 표시할까요?`)) return;
       a.disabled = true;
       try { const { error } = await db.rpc('work_sms_mark_sent', { p_day: S.day, p_floor: S.floor, p_round: c.R, p_ids: T.map(x => x.r.id) }); if (error) throw error; toast('발송 완료로 표시했어요.'); }
       catch (err) { toast(isNetErr(err) ? '인터넷 연결을 확인해 주세요.' : (err.message || '표시하지 못했어요.'), { err: true }); }
@@ -4244,7 +4304,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (!H.sms) return null;
       const c = smsCompute({ R, data: H.sms }); if (c.notYet) return { t: '아직 시간 전', k: 'g' };
       const mine = c.sent.filter(x => x.round === R);
-      if (mine.length) return { t: `발송함 · ${new Set(mine.flatMap(x => x.ids || [])).size}명`, k: 'b', sent: true };
+      if (mine.length) return { t: `발송함 · ${c.sentIds.size}명${c.fresh.length ? ` · 새 대상 ${c.fresh.length}명` : ''}`, k: 'b', sent: true };
       return { t: c.targets.length ? `대상 ${c.targets.length}명 · 아직 발송 안 함` : '보낼 학생 없음', k: c.targets.length ? '' : 'g', n: c.targets.length };
     };
     const rounds = ROUNDS.map(R => ({ R, x: smsRound(R) }));
