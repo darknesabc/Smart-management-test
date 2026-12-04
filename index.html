@@ -490,6 +490,16 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
 .pl-legend{display:flex;gap:14px;align-items:center;font-size:12px;color:var(--sub);margin:0 0 8px}
 .pl-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--schSoft);border-left:3px solid var(--sch);vertical-align:-2px;margin-right:4px}
 .hm-tx.pv{color:var(--schInk)}
+/* 공휴일 · 시험 · 입시 (52단계) */
+.pl-ev{font-size:11px;font-weight:700;line-height:1.35;border-radius:4px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev-holiday{color:#DC2626;padding:0} .ev-exam{color:#047857;background:#ECFDF5} .ev-ipsi{color:#1D4ED8;background:var(--okSoft)} .ev-etc{color:var(--sub);background:#F1F3F5}
+.pl-c.hol .pl-dn,.pl-hol{color:#DC2626}
+.pl-legend b{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+.ev-row{display:flex;gap:8px;align-items:center;border:1px solid var(--line2);border-radius:10px;padding:6px 10px} .ev-row .pl-ev{font-size:13px;padding:1px 6px}
+.ev-form{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .ev-form select,.ev-form input{height:40px;border:1px solid #D5D9E0;border-radius:10px;padding:0 10px;font:inherit;font-size:14px;background:#fff}
+.ev-form .grow{flex:1;min-width:150px}
+.pl-legend{flex-wrap:wrap;row-gap:4px} .pl-legend span{white-space:nowrap}
+@media (max-width:899px){ .pl-c .pl-ev{font-size:9px;padding:0 2px;white-space:normal;word-break:keep-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical} }
 .pl-sm{white-space:nowrap}
 @media (max-width:899px){ .pl-row.b3{flex-wrap:wrap} .pl-row.b3 .pl-it{min-width:calc(100% - 70px)} .pl-row.b3 [data-ppv]{margin-left:auto} }
 .ex-card[data-pd]{cursor:pointer}
@@ -823,7 +833,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <span class="rep-acts"><button type="button" class="btn-line" id="plReload">새로고침</button></span>
     </div>
     <div id="plBody"></div>
-    <p class="sms-note">날짜를 누르면 그날 일정과 세부내용(고려사항 · 체크사항 · 기타 · 비고)을 볼 수 있어요. 주황 점 = 세부내용 있음, 줄 그은 일정 = 완료, 보라색 🔒 = 나만 보기(쓴 사람에게만 보임). 추가 · 고치기는 관리자와 일정 권한을 받은 선생님만 할 수 있어요.</p>
+    <p class="sms-note">날짜를 누르면 그날 일정과 세부내용(고려사항 · 체크사항 · 기타 · 비고)을 볼 수 있어요. 주황 점 = 세부내용 있음, 줄 그은 일정 = 완료, 보라색 🔒 = 나만 보기(쓴 사람에게만 보임). 빨간 글씨 = 공휴일, 초록 = 시험, 파랑 = 입시 (관리자가 날짜 창에서 넣고 고쳐요). 추가 · 고치기는 관리자와 일정 권한을 받은 선생님만 할 수 있어요.</p>
   </main>
 
   <main id="viewSrv" class="hidden">
@@ -4418,8 +4428,9 @@ button.hm-n:hover{border-color:#C9CED6}
       if (!PD) inner = hmWait('plan');
       else {
         const its = (PD.items || []).filter(x => x.day === S.day), det = (PD.days || []).find(x => x.day === S.day) || {};
+        const evs = (PD.events || []).filter(e => e.day <= S.day && (e.end_day || e.day) >= S.day);
         const extra = [['consider', '고려사항'], ['check_item', '체크'], ['memo', '비고']].filter(([k]) => det[k]).map(([k, l]) => `${l}: ${esc(det[k])}`).join(' · ');
-        inner = (its.length ? its.map(x => `<div class="hm-li"><span class="hm-tx ${x.private ? 'pv' : ''}">${x.private ? '🔒 ' : ''}${x.done ? `✓ <s style="color:var(--mute)">${esc(x.body)}</s>` : esc(x.body)}</span></div>`).join('') : '<div class="hm-s">오늘 일정이 없어요.</div>') + (extra ? `<div class="hm-s hm-tx">${extra}</div>` : '');
+        inner = evs.map(e => `<div class="hm-li"><span class="pl-ev ev-${esc(e.kind)}" style="font-size:13px">${esc(e.name)}</span></div>`).join('') + (its.length ? its.map(x => `<div class="hm-li"><span class="hm-tx ${x.private ? 'pv' : ''}">${x.private ? '🔒 ' : ''}${x.done ? `✓ <s style="color:var(--mute)">${esc(x.body)}</s>` : esc(x.body)}</span></div>`).join('') : (evs.length ? '' : '<div class="hm-s">오늘 일정이 없어요.</div>')) + (extra ? `<div class="hm-s hm-tx">${extra}</div>` : '');
       }
       g3.push(`<div class="hc"><div class="hc-t">오늘 일정 <button type="button" class="hm-go" ${hmGo('plan')}>일정 ›</button></div>${inner}</div>`);
     }
@@ -5259,6 +5270,12 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   const plItems = (d) => (S.pl.data?.items || []).filter(x => x.day === d);
   const plDetail = (d) => (S.pl.data?.days || []).find(x => x.day === d);
+  // 52단계: 공휴일 · 시험 · 입시 (work_cal_event, 기간이면 그 사이 모든 날에 표시)
+  const EV_K = [['holiday', '공휴일'], ['exam', '시험'], ['ipsi', '입시'], ['etc', '기타']];
+  const plEvents = (d) => (S.pl.data?.events || []).filter(e => e.day <= d && (e.end_day || e.day) >= d);
+  const evRange = (e) => e.end_day ? `${+e.day.slice(5, 7)}/${+e.day.slice(8, 10)} ~ ${+e.end_day.slice(5, 7)}/${+e.end_day.slice(8, 10)}` : '';
+  const evHtml = (e) => `<div class="pl-ev ev-${esc(e.kind)}" title="${esc([e.name, evRange(e), e.note].filter(Boolean).join(' · '))}">${esc(e.name)}</div>`;
+  const plHol = (d) => plEvents(d).some(e => e.kind === 'holiday');
   function renderPlan() {
     const P = S.pl;
     const [y, mo] = (P.month || monthOf(S.today || '2026-01-01')).split('-');
@@ -5269,37 +5286,48 @@ button.hm-n:hover{border-color:#C9CED6}
     if (!P.data) { $('plBody').innerHTML = `<div class="empty-note" ${P.err ? 'style="color:var(--late)"' : ''}>${esc(P.err || '불러오는 중…')}</div>`; return; }
     const days = plDays(), today = P.data.today;
     const itemHtml = (x) => `<div class="pl-it ${x.done ? 'done' : ''} ${x.private ? 'pv' : ''}">${x.private ? '🔒 ' : ''}${x.done ? '✓ ' : ''}${esc(x.body)}</div>`;
-    const legend = (P.data.me?.private_ok || (P.data.items || []).some(x => x.private)) ? '<div class="pl-legend"><span><i></i>🔒 나만 보기 = 나에게만 보이는 일정 (다른 선생님 화면 · 홈에는 안 나와요)</span></div>' : '';
+    const legend = `<div class="pl-legend"><span><b style="background:#DC2626"></b>공휴일</span><span><b style="background:#047857"></b>시험 (모의고사 · 수능)</span><span><b style="background:var(--ok)"></b>입시 (수시 · 정시)</span>${(P.data.me?.private_ok || (P.data.items || []).some(x => x.private)) ? '<span><i></i>🔒 나만 보기 (나에게만 보여요)</span>' : ''}</div>`;
     if (P.view === 'cal') {
       const lead = days[0].w, cells = [];
       for (let i = 0; i < lead; i++) cells.push('<div class="pl-c empty"></div>');
       days.forEach(x => {
-        const its = plItems(x.d), det = plDetail(x.d);
-        cells.push(`<button type="button" class="pl-c ${x.d === today ? 'today' : ''} ${x.w === 0 ? 'sun' : x.w === 6 ? 'sat' : ''}" data-pd="${x.d}">
-          <div class="pl-dn">${x.i}${det ? '<span class="pl-dot" title="세부내용 있음"></span>' : ''}</div>${its.map(itemHtml).join('')}</button>`);
+        const its = plItems(x.d), det = plDetail(x.d), evs = plEvents(x.d);
+        cells.push(`<button type="button" class="pl-c ${x.d === today ? 'today' : ''} ${x.w === 0 ? 'sun' : x.w === 6 ? 'sat' : ''} ${plHol(x.d) ? 'hol' : ''}" data-pd="${x.d}">
+          <div class="pl-dn">${x.i}${det ? '<span class="pl-dot" title="세부내용 있음"></span>' : ''}</div>${evs.map(evHtml).join('')}${its.map(itemHtml).join('')}</button>`);
       });
       while (cells.length % 7) cells.push('<div class="pl-c empty"></div>');
       $('plBody').innerHTML = `${legend}<div class="pl-cal">${WD.map((w, i) => `<div class="pl-wh ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</div>`).join('')}${cells.join('')}</div>`;
     } else {
-      const rows = days.filter(x => !P.onlyFilled || plItems(x.d).length || plDetail(x.d));
+      const rows = days.filter(x => !P.onlyFilled || plItems(x.d).length || plDetail(x.d) || plEvents(x.d).length);
       if (!rows.length) { $('plBody').innerHTML = '<div class="empty-note">이 달에는 일정 · 세부내용이 없어요.</div>'; return; }
       const cell = (v) => v ? `<div class="dy-txt">${esc(v)}</div>` : '';
       $('plBody').innerHTML = legend + (S.wide
         ? `<div class="tbox"><table class="sheet dy-t pl-t"><thead><tr><th>날짜</th><th>주요 업무 (일정)</th>${PL_F.map(f => `<th>${f[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => { const det = plDetail(x.d) || {};
-            return `<tr data-pd="${x.d}" class="${x.d === today ? 'pl-today' : ''}"><td class="${x.w === 0 ? 'pl-sun' : x.w === 6 ? 'pl-sat' : ''}"><b>${x.i}일</b> (${WD[x.w]})</td><td class="dy-w">${plItems(x.d).map(itemHtml).join('')}</td>${PL_F.map(f => `<td class="dy-w2">${cell(det[f[0]])}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`
+            return `<tr data-pd="${x.d}" class="${x.d === today ? 'pl-today' : ''}"><td class="${x.w === 0 || plHol(x.d) ? 'pl-sun' : x.w === 6 ? 'pl-sat' : ''}"><b>${x.i}일</b> (${WD[x.w]})</td><td class="dy-w">${plEvents(x.d).map(evHtml).join('')}${plItems(x.d).map(itemHtml).join('')}</td>${PL_F.map(f => `<td class="dy-w2">${cell(det[f[0]])}</td>`).join('')}</tr>`; }).join('')}</tbody></table></div>`
         : `<div class="mlist">${rows.map(x => { const det = plDetail(x.d) || {};
-            return `<div class="ex-card" data-pd="${x.d}"><div class="ex-h"><b class="${x.w === 0 ? 'pl-sun' : x.w === 6 ? 'pl-sat' : ''}">${x.i}일 (${WD[x.w]})</b>${x.d === today ? ' <small class="meta2">오늘</small>' : ''}</div>${plItems(x.d).map(itemHtml).join('')}
+            return `<div class="ex-card" data-pd="${x.d}"><div class="ex-h"><b class="${x.w === 0 || plHol(x.d) ? 'pl-sun' : x.w === 6 ? 'pl-sat' : ''}">${x.i}일 (${WD[x.w]})</b>${x.d === today ? ' <small class="meta2">오늘</small>' : ''}</div>${plEvents(x.d).map(evHtml).join('')}${plItems(x.d).map(itemHtml).join('')}
               ${PL_F.filter(f => det[f[0]]).map(f => `<div class="dy-sec"><div class="h">${f[1]}</div>${cell(det[f[0]])}</div>`).join('')}</div>`; }).join('')}</div>`);
     }
   }
   // 날짜 창
   function planDayOpen(day, refresh) {
     const P = S.pl, d = $('smsDlg'), mg = !!P.data?.me.manage, pvOk = mg && !!P.data?.me.private_ok;
-    const its = plItems(day), det = plDetail(day) || {};
+    const its = plItems(day), det = plDetail(day) || {}, evs = plEvents(day), evOk = !!P.data?.me.event_ok;
+    const evEd = P.evEdit && evs.find(e => e.id === P.evEdit) || null; if (!evEd) P.evEdit = null;
     const keep = refresh ? Object.fromEntries(PL_F.map(f => [f[0], $('plF_' + f[0])?.value])) : null;
     const dirty = refresh && d.dataset.dirty === '1';
     d.dataset.plday = day;
     d.innerHTML = stShell(mg ? '일정은 바로 저장돼요 · 세부내용은 [세부내용 저장]' : '보기만 할 수 있어요 (관리자와 일정 권한을 받은 선생님만 고쳐요)', dayLabel(day), `
+      ${evs.length || evOk ? `<div class="sh-sec"><div class="h">공휴일 · 시험 · 입시</div>
+        <div class="pl-list">${evs.map(e => `<div class="ev-row" data-eid="${e.id}"><span class="pl-ev ev-${esc(e.kind)}">${esc(e.name)}</span>
+          <span class="meta2" style="flex:1">${esc([evRange(e), e.note].filter(Boolean).join(' · '))}</span>
+          ${evOk ? '<button type="button" class="btn-line pl-sm" data-eedit>고치기</button><button type="button" class="btn-line pl-sm" data-edel>지우기</button>' : ''}</div>`).join('')}${!evs.length ? '<div style="color:var(--mute)">없음</div>' : ''}</div>
+        ${evOk ? `<div class="ev-form"><select id="evKind" aria-label="종류">${EV_K.map(k => `<option value="${k[0]}" ${(evEd ? evEd.kind : 'holiday') === k[0] ? 'selected' : ''}>${k[1]}</option>`).join('')}</select>
+          <input id="evName" class="grow" maxlength="100" placeholder="이름 (예: 3월 학력평가)" value="${esc(evEd ? evEd.name : '')}">
+          <label class="meta2">끝 날짜 <input type="date" id="evEnd" value="${esc(evEd ? evEd.end_day || '' : '')}" min="${evEd ? evEd.day : day}"></label>
+          <input id="evNote" class="grow" maxlength="500" placeholder="메모 · 출처 (선택)" value="${esc(evEd ? evEd.note : '')}">
+          ${evEd ? '<button type="button" class="btn-line" data-ecancel>취소</button>' : ''}<button type="button" class="btn-dark" data-eadd style="white-space:nowrap">${evEd ? '고친 내용 저장' : '추가'}</button></div>
+          <div class="meta2">관리자만 보여요. 여러 날이면 끝 날짜를 고르면 그 사이 모든 날에 표시돼요. 모든 선생님 달력에 보여요.</div>` : ''}</div>` : ''}
       <div class="sh-sec"><div class="h">일정 (주요 업무)</div>
         <div class="pl-list">${its.length ? its.map(x => `<div class="pl-row ${x.private ? 'pv' : ''} ${mg && x.mine && (x.private || pvOk) ? 'b3' : ''}" data-pid="${x.id}">
           ${mg ? `<label class="chk" title="완료"><input type="checkbox" data-pdone ${x.done ? 'checked' : ''}></label>` : (x.done ? '✓' : '')}
@@ -5322,7 +5350,7 @@ button.hm-n:hover{border-color:#C9CED6}
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) {
         if (d.dataset.dirty === '1' && !confirm('저장하지 않은 세부내용이 있어요. 닫을까요?')) return;
-        d.dataset.plday = ''; d.dataset.dirty = ''; d.oninput = null; return stClose();
+        d.dataset.plday = ''; d.dataset.dirty = ''; d.oninput = null; P.evEdit = null; return stClose();
       }
       const row = ev.target.closest('[data-pid]'), x = row && its.find(i => String(i.id) === row.dataset.pid);
       const run = async (fn, args, msg) => { const { error } = await db.rpc(fn, args); if (error) throw error; if (msg) toast(msg); await loadPlan(true); };
@@ -5335,6 +5363,21 @@ button.hm-n:hover{border-color:#C9CED6}
           setTimeout(() => $('plNew') && $('plNew').focus(), 0);
         } else if (x && ev.target.closest('[data-pdone]')) {
           await run('work_plan_save', { p_id: x.id, p_day: day, p_body: x.body, p_done: ev.target.checked });
+        } else if (ev.target.closest('[data-eadd]')) {
+          const name = $('evName').value.trim(); if (!name) return toast('이름을 적어 주세요.', { err: true });
+          ev.target.closest('[data-eadd]').disabled = true;
+          const id = P.evEdit; P.evEdit = null;
+          await run('work_cal_save', { p_id: id || null, p_day: id ? evs.find(e => e.id === id).day : day, p_end: $('evEnd').value || null, p_kind: $('evKind').value, p_name: name, p_note: $('evNote').value.trim() }, id ? '고쳤어요.' : '추가했어요.');
+          planDayOpen(day, true);
+        } else if (ev.target.closest('[data-ecancel]')) {
+          P.evEdit = null; planDayOpen(day, true);
+        } else if (ev.target.closest('[data-eedit]')) {
+          P.evEdit = +ev.target.closest('[data-eid]').dataset.eid; planDayOpen(day, true);
+        } else if (ev.target.closest('[data-edel]')) {
+          const e = evs.find(i => String(i.id) === ev.target.closest('[data-eid]').dataset.eid); if (!e) return;
+          if (!confirm(`"${e.name}"${e.end_day ? ` (${evRange(e)} 전체)` : ''} 을(를) 지울까요? 모든 선생님 달력에서 사라져요.`)) return;
+          await run('work_cal_delete', { p_id: e.id }, '지웠어요.');
+          planDayOpen(day, true);
         } else if (x && ev.target.closest('[data-ppv]')) {
           if (!confirm(x.private ? `"${x.body}" 일정을 모든 선생님이 보게 바꿀까요?` : `"${x.body}" 일정을 나만 보이게 바꿀까요? 다른 선생님 화면에서 사라져요.`)) return;
           await run('work_plan_save', { p_id: x.id, p_day: day, p_body: x.body, p_done: x.done, p_private: !x.private }, x.private ? '모두 보기로 바꿨어요.' : '나만 보기로 바꿨어요.');
