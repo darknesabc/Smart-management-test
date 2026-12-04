@@ -4798,11 +4798,11 @@ button.hm-n:hover{border-color:#C9CED6}
     const span = (x) => { const s = srvSpan(x.arrival); return s ? `<div class="meta2">${s[0]}~${s[1]}교시 사유로 봐요</div>` : ''; };
     const card = (x) => `<div style="padding:10px 12px;border-bottom:1px solid var(--line2)">
         <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b class="num">${esc(x.seat || '')}</b><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b><span class="tch-b">${esc(x.teacher || '')}</span>${x.status === '퇴원예정' ? '<span class="st out">퇴원예정</span>' : ''}<span style="margin-left:auto;color:var(--sub);font-size:12px" class="num">${esc(x.time || '')}</span></div>
-        <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div>${now(x)}</div>`;
+        <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div>${now(x)}${srvLinkNote(x)}</div>`;
     if (!S.wide) { $('srvBox').innerHTML = rows.length ? rows.map(card).join('') : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`; srvUnmatched(); return; }
     $('srvBox').innerHTML = rows.length ? `<table class="sheet"><thead><tr><th>받은 시각</th><th>좌석</th><th>이름</th><th>담임</th><th>등원 예정</th><th>사유 (설문에 쓴 그대로)</th><th>지금 출결</th></tr></thead><tbody>${rows.map(x => `
       <tr><td class="num">${esc(x.time || '')}</td><td>${esc(x.seat || '')}</td>
-      <td><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b> <span style="color:var(--mute)">${esc(x.student_id)}</span>${x.status === '퇴원예정' ? ' <span class="st out">퇴원예정</span>' : ''}</td>
+      <td><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b> <span style="color:var(--mute)">${esc(x.student_id)}</span>${x.status === '퇴원예정' ? ' <span class="st out">퇴원예정</span>' : ''}${srvLinkNote(x)}</td>
       <td>${esc(x.teacher || '')}</td><td><span class="rtag survey">${esc(x.arrival || '없음')}</span>${span(x)}</td>
       <td style="white-space:pre-wrap;min-width:200px">${esc(x.reason || '')}</td><td>${now(x)}</td></tr>`).join('')}</tbody></table>`
       : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`;
@@ -4819,18 +4819,67 @@ button.hm-n:hover{border-color:#C9CED6}
       if (!x.seat_name) return `좌석 <b>${esc(x.seat)}</b> 이 명렬에 없어요${same.length ? ` · 같은 이름은 ${same.map(esc).join(', ')}` : ''}`;
       return `그 좌석은 <b>${esc(x.seat_name)}</b>${same.length ? ` · 같은 이름은 ${same.map(esc).join(', ')}` : ' · 이름이 달라요'}`;
     };
-    const head = `<div style="margin:14px 12px 6px;font-weight:700;color:var(--late)">학생을 못 찾은 설문 ${list.length}건 <span style="font-weight:400;font-size:12px;color:var(--sub)">· 설문에 쓴 좌석 · 이름이 명렬과 달라요. 미등원 명단 · 문자에는 반영되지 않았어요. 시트 설문 탭 그 줄 K열에 학번을 적으면 1분 안에 붙어요.</span></div>`;
-    const body = S.wide ? `<table class="sheet"><thead><tr><th>받은 시각</th><th>설문에 쓴 좌석</th><th>설문에 쓴 이름</th><th>등원 예정</th><th>사유</th><th>왜 못 찾았나 (이 좌석 · 이름의 명렬 학생)</th></tr></thead><tbody>${list.map(x => `
-      <tr style="background:#FFF7ED"><td class="num">${esc(x.time || '')}</td><td><b>${esc(x.seat || '')}</b></td><td><b>${esc(x.name || '')}</b></td><td><span class="rtag survey">${esc(x.arrival || '없음')}</span></td><td style="white-space:pre-wrap">${esc(x.reason || '')}</td><td style="font-size:13px">${why(x)}</td></tr>`).join('')}</tbody></table>`
+    const head = `<div style="margin:14px 12px 6px;font-weight:700;color:var(--late)">학생을 못 찾은 설문 ${list.length}건 <span style="font-weight:400;font-size:12px;color:var(--sub)">· 설문에 쓴 좌석 · 이름이 명렬과 달라요. 미등원 명단 · 문자에는 반영되지 않았어요. [학생 지정]을 누르거나 시트 설문 탭 그 줄 K열에 학번을 적으면 붙어요.</span></div>`;
+    const body = S.wide ? `<table class="sheet"><thead><tr><th>받은 시각</th><th>설문에 쓴 좌석</th><th>설문에 쓴 이름</th><th>등원 예정</th><th>사유</th><th>왜 못 찾았나 (이 좌석 · 이름의 명렬 학생)</th><th></th></tr></thead><tbody>${list.map(x => `
+      <tr style="background:#FFF7ED"><td class="num">${esc(x.time || '')}</td><td><b>${esc(x.seat || '')}</b></td><td><b>${esc(x.name || '')}</b></td><td><span class="rtag survey">${esc(x.arrival || '없음')}</span></td><td style="white-space:pre-wrap">${esc(x.reason || '')}</td><td style="font-size:13px">${why(x)}</td><td><button type="button" class="btn-line" data-svlink="${esc(x.id)}">학생 지정</button></td></tr>`).join('')}</tbody></table>`
       : list.map(x => `<div style="padding:10px 12px;border-bottom:1px solid var(--line2);background:#FFF7ED">
         <div style="display:flex;gap:8px;align-items:baseline"><b>${esc(x.seat || '')}</b><b>${esc(x.name || '')}</b><span style="margin-left:auto;color:var(--sub);font-size:12px" class="num">${esc(x.time || '')}</span></div>
-        <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div><div style="font-size:12px">${why(x)}</div></div>`).join('');
+        <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div><div style="font-size:12px;display:flex;gap:8px;align-items:center"><span>${why(x)}</span><button type="button" class="btn-line" data-svlink="${esc(x.id)}" style="margin-left:auto">학생 지정</button></div></div>`).join('');
     $('srvBox').insertAdjacentHTML('beforeend', head + body);
   }
   $('srvKpis').addEventListener('click', (e) => { const b = e.target.closest('[data-svf]'); if (!b || b.disabled) return; S.sv.f = S.sv.f === b.dataset.svf ? '' : b.dataset.svf; renderSrv(); });
   $('srvT').onchange = () => renderSrv(); $('srvA').onchange = () => renderSrv(); $('srvQ').addEventListener('input', () => renderSrv());
   $('srvReload').onclick = () => loadSrv();
-  $('srvBox').addEventListener('click', (e) => { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open, Math.max(0, lastOpenIdx())); });
+  $('srvBox').addEventListener('click', async (e) => {
+    const o = e.target.closest('[data-open]'); if (o) return openDetail(o.dataset.open, Math.max(0, lastOpenIdx()));
+    const a = e.target.closest('[data-svlink]'); if (a) { const x = (S.sv.um || []).find(u => String(u.id) === a.dataset.svlink); if (x) openSrvLink(x); return; }
+    const u = e.target.closest('[data-svunlink]'); if (!u) return;
+    const x = (S.sv.list || []).find(v => String(v.id) === u.dataset.svunlink); if (!x) return;
+    if (!confirm(`${x.name} 학생 지정을 취소할까요?\n설문은 다시 "학생을 못 찾은 설문"으로 돌아가요.`)) return;
+    u.disabled = true;
+    try { const { error } = await db.rpc('work_survey_link_clear', { p_survey_id: x.id }); if (error) throw error; toast('지정을 취소했어요.'); await loadSrv(true); loadExtras(); }
+    catch (err) { u.disabled = false; stErr(err); }
+  });
+  // 업무 페이지에서 지정한 설문: 누가 · 언제 + 설문에 쓴 원래 좌석 · 이름 + [지정 취소] (49단계)
+  function srvLinkNote(x) {
+    if (!x.link_by) return '';
+    return `<div class="meta2" style="color:var(--sub)">학생 지정 · ${esc(x.link_by)} ${esc(x.link_at || '')} · 설문에 쓴 ${esc(x.raw_seat || '')} ${esc(x.raw_name || '')} <button type="button" class="link-btn" data-svunlink="${esc(x.id)}">지정 취소</button></div>`;
+  }
+  // [학생 지정] 창: 추천(그 좌석 학생 · 같은 층 같은 이름) + 이 층 학생 찾기
+  function openSrvLink(x) {
+    const d = $('smsDlg'); const live = S.rows.filter(r => !r.empty);
+    const seatU = String(x.seat || '').trim().toUpperCase();
+    const rec = []; const add = (r, why) => { if (r && !rec.some(c => c.r.id === r.id)) rec.push({ r, why }); };
+    add(live.find(r => String(r.seat).toUpperCase() === seatU), '그 좌석 학생');
+    (x.same_name || []).forEach(z => add(live.find(r => String(r.seat).toUpperCase() === z), '같은 이름'));
+    let pick = rec.length === 1 ? rec[0].r.id : '';
+    const opt = (r, why) => `<label class="chk" style="display:flex;gap:8px;padding:8px 10px;border:${pick === r.id ? '2px solid var(--ink)' : '1px solid var(--line2)'};border-radius:8px;margin-bottom:6px;cursor:pointer"><input type="radio" name="svPick" value="${esc(r.id)}" ${pick === r.id ? 'checked' : ''}> <b>${esc(r.seat)} ${esc(r.name)}</b> <span style="color:var(--sub)">${esc(r.teacher || '')}${why ? ' · ' + why : ''}</span></label>`;
+    const list = () => {
+      const q = ($('svFind')?.value || '').trim().toLowerCase();
+      const found = q ? live.filter(r => !rec.some(c => c.r.id === r.id) && [r.name, r.seat, r.id].join(' ').toLowerCase().includes(q)).slice(0, 8) : [];
+      $('svOpts').innerHTML = (rec.length ? `<div class="meta2" style="margin-bottom:4px">추천</div>${rec.map(c => opt(c.r, c.why)).join('')}` : '<div class="meta2" style="margin-bottom:6px">추천할 학생이 없어요. 아래에서 찾아 주세요.</div>')
+        + (q ? (found.length ? `<div class="meta2" style="margin:6px 0 4px">찾은 학생</div>${found.map(r => opt(r, '')).join('')}` : '<div class="meta2" style="margin:6px 0">찾는 학생이 없어요 (이 층 학생만 찾아요).</div>') : '');
+      d.querySelector('[data-go]').disabled = !pick;
+    };
+    d.innerHTML = stShell(`${x.time || ''} · 설문에 쓴 좌석 ${x.seat || ''} · 이름 ${x.name || ''} · ${x.arrival || ''}`, '설문 학생 지정', `
+      <div class="sh-sec"><div style="background:#FFF7ED;border-radius:8px;padding:8px 10px;white-space:pre-wrap">${esc(x.reason || '(사유 없음)')}</div></div>
+      <div class="sh-sec"><div id="svOpts"></div><input class="sms-in" id="svFind" placeholder="다른 학생 찾기 (이 층 이름 · 좌석 · 학번)" autocomplete="off" style="margin-top:6px"></div>
+      <p class="sms-note">지정하면 이 설문이 그 학생 것으로 바뀌어 미등원 문자 명단에서 빠지고 교육점수 계산에도 들어가요. 시트 K열은 바뀌지 않아요. 지정한 선생님 이름이 남고, 위 표에서 [지정 취소]할 수 있어요.</p>
+      <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-go disabled>지정</button></div>`, 520);
+    d.classList.remove('hidden');
+    list();
+    $('svFind').addEventListener('input', list);
+    d.onchange = (ev) => { if (ev.target.name === 'svPick') { pick = ev.target.value; list(); } };
+    d.onclick = async (ev) => {
+      if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      const b = ev.target.closest('[data-go]'); if (!b || b.disabled || !pick) return;
+      const r = live.find(y => y.id === pick); b.disabled = true;
+      try {
+        const { error } = await db.rpc('work_survey_link_set', { p_survey_id: x.id, p_student_id: pick }); if (error) throw error;
+        stClose(); toast(`${r ? r.name : pick} 학생으로 지정했어요.`); await loadSrv(true); loadExtras();
+      } catch (err) { b.disabled = false; stErr(err); }
+    };
+  }
 
   // ---------- 업무일지 (일지 · 현황판 · 부원장 전달사항) ----------
   //  구글 시트 "입시담임선생님 일자별 업무일지"를 옮긴 탭. 모든 선생님이 현황판을 볼 수 있고, 일지는 본인 것만 써요.
