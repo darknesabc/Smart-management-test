@@ -553,6 +553,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <button type="button" id="tabHome" data-g="home" class="hidden">홈</button>
       <button type="button" id="tabAtt" data-g="att" class="on">출결</button>
       <button type="button" id="tabAbs" data-g="att">미등원</button>
+      <button type="button" id="tabSrv" data-g="att">설문</button>
       <button type="button" id="tabStat" data-g="att">등원 현황</button>
       <button type="button" id="tabSleep" data-g="life" class="hidden">순찰</button>
       <button type="button" id="tabEdu" data-g="life" class="hidden">교육점수</button>
@@ -815,6 +816,18 @@ button.hm-n:hover{border-color:#C9CED6}
     <p class="sms-note">날짜를 누르면 그날 일정과 세부내용(고려사항 · 체크사항 · 기타 · 비고)을 볼 수 있어요. 주황 점 = 세부내용 있음, 줄 그은 일정 = 완료. 추가 · 고치기는 관리자와 일정 권한을 받은 선생님만 할 수 있어요.</p>
   </main>
 
+  <main id="viewSrv" class="hidden">
+    <div class="kpis" id="srvKpis"></div>
+    <div class="toolbar">
+      <label class="ctl">담임 <select id="srvT"><option value="">전체</option></select></label>
+      <label class="ctl">등원 예정 <select id="srvA"><option value="">전체</option></select></label>
+      <input type="search" id="srvQ" class="kio-q" placeholder="이름 · 좌석 · 학번 · 사유 검색" aria-label="설문 검색" autocomplete="off">
+      <span class="rep-acts"><button type="button" class="btn-line" id="srvReload">새로고침</button></span>
+    </div>
+    <div class="tbox" id="srvBox"></div>
+    <p class="sms-note">미등원 설문(구글 폼)에 들어온 응답이에요. 시트에서 1분마다 넘어오고, 이 화면도 1분마다 새로 불러와요. 설문이 있는 교시는 미등원 문자 명단에서 빠져요. 이름을 누르면 출결 상세가 열려요.</p>
+  </main>
+
   <main id="viewStat" class="hidden">
     <div class="toolbar"><div class="pills" id="statNote" style="color:var(--sub);font-size:13px"></div></div>
     <div class="stat-grid">
@@ -863,7 +876,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const X = S.ex || {};
     return [S.tab, S.floor, S.day, S.hall, S.range, S.range === 'day' ? '' : S.period, S.onlyAbsent, S.q, v('fTeacher'), v('fStatus'),
       S.absMode, S.absP, S.absF, v('absT'), v('absAllDay'), S.smsR, S.smsF, v('smsT'), v('smsOut'), v('kioKind'), v('kioQ'), S.repP, S.repForm, S.repScope,
-      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/'), S.pl && [S.pl.month, S.pl.view, S.pl.onlyFilled].join('/')].join('|');
+      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.sv && [S.sv.f, v('srvT'), v('srvA'), v('srvQ')].join('/'), S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/'), S.pl && [S.pl.month, S.pl.view, S.pl.onlyFilled].join('/')].join('|');
   }
   let scrollDepth = 0, lastViewKey = '';
   function keepScroll(fn) {
@@ -901,6 +914,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (S.tab === 'abs') return S.absMode === 'sms' ? `${S.smsR || ''}교시 문자 명단` : `${(S.absP ?? 0) + 1}교시 미등원`;
     if (S.tab === 'exam') return `${X.room || '전체 고사장'}${X.hall && X.hall !== 'all' ? ' · ' + X.hall : ''} · ${X.view === 'sub' && X.data ? X.data.exam.subjects[X.sub] : '전 과목'}`;
     if (S.tab === 'rep') return `${S.repScope === 'all' ? '전층 ' : ''}${S.repForm ? repFormObj().name + ' ' : ''}인원보고`;
+    if (S.tab === 'srv') return '미등원 설문';
     if (S.tab === 'close') return '마감보고';
     if (S.tab === 'staff') return '선생님 관리';
     if (S.tab === 'home') return '홈';
@@ -928,7 +942,7 @@ button.hm-n:hover{border-color:#C9CED6}
     }
     const main = [...document.querySelectorAll('main')].find(m => !m.classList.contains('hidden') && m.offsetParent !== null);
     document.querySelectorAll('main.fitted').forEach(m => { if (m !== main) m.classList.remove('fitted'); });
-    if (!main || !['viewAtt', 'viewAbs', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty', 'viewPlan'].includes(main.id)) return;
+    if (!main || !['viewAtt', 'viewAbs', 'viewSrv', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty', 'viewPlan'].includes(main.id)) return;
     const els = [...main.querySelectorAll(SCROLLERS)].filter(el => el.offsetParent !== null && !el.parentElement.closest(SCROLLERS));
     if (!els.length) return;
     main.classList.add('fitted');
@@ -1082,6 +1096,7 @@ button.hm-n:hover{border-color:#C9CED6}
       ingest(data);
       await loadExtras();
       if (S.tab === 'kio') loadKio();
+      if (S.tab === 'srv') loadSrv();
       if (S.tab === 'abs' && S.absMode === 'sms') loadSms();
       if (S.tab === 'rep') { if (S.repScope === 'all') loadRepAll(); else loadRep(); }
       if (S.tab === 'exam' && S.ex.list) loadExamSheet();
@@ -1251,7 +1266,7 @@ button.hm-n:hover{border-color:#C9CED6}
     $('todayBtn').classList.toggle('hidden', isToday());
     $('nextDay').disabled = S.day >= addDays(S.today, 7);
     renderFloors();
-    if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
+    if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'srv') renderSrv(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
   }
   function renderFloors() {
     const fl = [1, 3, 4, 5, 6, 7];
@@ -4210,7 +4225,7 @@ button.hm-n:hover{border-color:#C9CED6}
   function setTab(t) {
     if (!tabAllowed(t)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b && tabKey(b) !== t) return b.click(); }
     S.tab = t;
-    [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
+    [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['srv', 'tabSrv', 'viewSrv'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
     });
     // 묶음 메뉴: 지금 탭이 속한 묶음만 세부 메뉴에 보여요
@@ -4240,6 +4255,7 @@ button.hm-n:hover{border-color:#C9CED6}
   $('tabExam').onclick = () => { setTab('exam'); if (S.ex.list === null) loadExamList(); else loadExamSheet(); };
   $('tabAbs').onclick = () => { setTab('abs'); if (S.absMode === 'sms') loadSms(); };
   $('tabKio').onclick = () => { setTab('kio'); loadKio(); };
+  $('tabSrv').onclick = () => { setTab('srv'); loadSrv(); };
   $('tabClose').onclick = () => { setTab('close'); loadClose(); };
   $('tabStaff').onclick = () => { if (!S.isAdmin) return; setTab('staff'); loadStaff(); };
   $('tabDiary').onclick = () => { setTab('diary'); loadDiary(); };
@@ -4601,7 +4617,7 @@ button.hm-n:hover{border-color:#C9CED6}
     };
   }
   // 기능 권한: 볼 수 있는 탭 + 업무일지 고치기 권한 (관리자는 항상 전부)
-  const PERM_TABS = [['출결', [['att', '출결'], ['abs', '미등원'], ['stat', '등원 현황']]], ['생활지도', [['sleep', '순찰'], ['edu', '교육점수'], ['kio', '태블릿 기록']]],
+  const PERM_TABS = [['출결', [['att', '출결'], ['abs', '미등원'], ['srv', '설문 🔒'], ['stat', '등원 현황']]], ['생활지도', [['sleep', '순찰'], ['edu', '교육점수'], ['kio', '태블릿 기록']]],
     ['보고 · 시험', [['rep', '인원보고'], ['exam', '모의고사'], ['close', '마감보고 🔒']]], ['관리', [['sch', '스케줄 관리'], ['imp', '단과 관리'], ['left', '퇴원생 🔒']]],
     ['업무일지', [['diary', '업무일지'], ['duty', '근무표'], ['plan', '일정']]]];
   const PERM_EDIT = [['notice', '전달사항 쓰기'], ['duty', '근무표 고치기 (현황판 근무/휴무 포함)'], ['plan', '일정 · 세부내용 고치기'], ['lecture', '단과 엑셀 올리기 🔒']];
@@ -4625,7 +4641,7 @@ button.hm-n:hover{border-color:#C9CED6}
         </div></div>
       <div class="meta2" style="font-weight:700">고치기 권한</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${permEditOn(p, k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
+      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
       <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">권한 저장</button></div></div>`;
   }
   function permExamShow() { const c = document.querySelector('#smsDlg [data-ptab="exam"]'), box = document.querySelector('#smsDlg .perm-exam'); if (c && box) box.classList.toggle('hidden', !c.checked); }
@@ -4715,6 +4731,84 @@ button.hm-n:hover{border-color:#C9CED6}
     try { const { error } = await db.rpc('work_kiosk_delete', { p_client_id: x.client_id }); if (error) throw error; await loadKio(); }
     catch (err) { b.disabled = false; alert(isNetErr(err) ? '인터넷 연결을 확인해 주세요.' : (err.message || '지우지 못했어요.')); }
   });
+
+  // ---------- 미등원 설문 (그날 · 그 층에 들어온 구글 폼 응답 전체) ----------
+  //  work_survey_day (46단계, 설문 탭 권한 서버 확인). 지금 출결은 출결 화면(S.rows · S.att)에서 가져와요. 1분마다 새로
+  S.sv = { list: null, key: '', at: 0, err: '', f: '' };
+  async function loadSrv(quiet) {
+    const V = S.sv, key = S.day + '|' + S.floor;
+    if (V.key !== key) { V.list = null; V.err = ''; V.f = ''; quiet = false; }
+    V.key = key; V.at = Date.now();
+    if (!quiet && !V.list) renderSrv();
+    try {
+      const { data, error } = await db.rpc('work_survey_day', { p_day: S.day, p_floor: S.floor });
+      if (error) throw error;
+      if (V.key !== key) return;
+      V.list = data || []; V.err = '';
+    } catch (e) {
+      if (V.key !== key) return;
+      if (quiet && V.list) return;
+      V.err = /work_survey_day/.test(e.message || '') ? '설문 SQL(work_step46)이 아직 실행되지 않았어요.' : isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.');
+    }
+    if (S.tab === 'srv') renderSrv();
+  }
+  // 설문 등원 예정 → 덮는 교시 (미등원 계산 buildExtras 와 같은 규칙)
+  function srvSpan(t) {
+    t = t || ''; if (t.includes('결석')) return [1, 8]; if (t.includes('오전')) return [1, 3]; if (t.includes('오후')) return [1, 6];
+    if (t.includes('야간') || t.includes('저녁')) return [1, 7]; return null;
+  }
+  function srvState(x) {
+    const r = S.rows.find(y => !y.empty && y.id === x.student_id); const open = lastOpenIdx();
+    if (!r || open < 0) return { r, k: 'wait' };
+    const came = [...Array(open + 1).keys()].find(i => ['1', '2'].includes(codeOf(r, i)));
+    return { r, k: came === undefined ? 'absent' : 'came', came };
+  }
+  function renderSrv() {
+    const V = S.sv;
+    if (V.err) { $('srvKpis').innerHTML = ''; $('srvBox').innerHTML = `<div style="padding:24px;color:var(--late)">${esc(V.err)}</div>`; return; }
+    if (!V.list) { $('srvKpis').innerHTML = ''; $('srvBox').innerHTML = '<div style="padding:24px;color:var(--mute)">불러오는 중…</div>'; return; }
+    const all = V.list.map(x => ({ ...x, st: srvState(x) }));
+    const tSel = $('srvT'), tv = tSel.value, aSel = $('srvA'), av = aSel.value;
+    const teachers = [...new Set(all.map(x => x.teacher).filter(Boolean))].sort();
+    tSel.innerHTML = '<option value="">전체</option>' + teachers.map(x => `<option ${x === tv ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const arrs = [...new Set(all.map(x => x.arrival || '(없음)'))].sort();
+    aSel.innerHTML = '<option value="">전체</option>' + arrs.map(x => `<option ${x === av ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    const words = $('srvQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const hay = (x) => [x.name, x.seat, x.student_id, x.teacher, x.reason, x.arrival].join(' ').toLowerCase();
+    const base = all.filter(x => (!tSel.value || x.teacher === tSel.value) && (!aSel.value || (x.arrival || '(없음)') === aSel.value) && words.every(w => hay(x).includes(w)));
+    const cnt = (k) => base.filter(x => x.st.k === k).length;
+    if (V.f && !cnt(V.f)) V.f = '';
+    const F = V.f;
+    const kb = (k, label, n, color) => `<button type="button" class="kpi ${F === k ? 'on' : ''}" data-svf="${k}" aria-pressed="${F === k}" ${k && !n ? 'disabled' : ''}>
+        <div class="l">${label}<span class="go">${F === k ? '보는 중' : '보기 ›'}</span></div><div class="v" style="color:${color}">${n}건</div></button>`;
+    const fut = lastOpenIdx() < 0;
+    $('srvKpis').innerHTML = kb('', isToday() ? '오늘 들어온 설문' : '이 날 들어온 설문', base.length, 'var(--ink)')
+      + (fut ? '' : kb('absent', '아직 안 옴 (결석 중)', cnt('absent'), 'var(--late)') + kb('came', '설문 뒤 등원함', cnt('came'), 'var(--ok)'));
+    const rows = base.filter(x => !F || x.st.k === F);
+    const open = lastOpenIdx();
+    const now = (x) => {
+      const { r, k, came } = x.st;
+      if (!r) return '<span style="color:var(--mute);font-size:12px">이 날 좌석표에 없음</span>';
+      if (k === 'wait') return '<span style="color:var(--mute);font-size:12px">시작 전</span>';
+      const mini = `<div class="mini8" aria-label="교시별">${PT.map((p, i) => { const c = codeOf(r, i); const f = i > open; return `<i class="${f ? 'fut' : 's' + c}" title="${i + 1}교시 ${f ? '' : c === '1' ? '출석' : c === '2' ? '지각' : '결석'}">${i + 1}</i>`; }).join('')}</div>`;
+      return (k === 'came' ? `<b style="color:var(--ok);font-size:12px">${came + 1}교시부터 ${codeOf(r, came) === '2' ? '지각' : '출석'}</b>` : '<b style="color:var(--late);font-size:12px">결석 중</b>') + mini;
+    };
+    const span = (x) => { const s = srvSpan(x.arrival); return s ? `<div class="meta2">${s[0]}~${s[1]}교시 사유로 봐요</div>` : ''; };
+    const card = (x) => `<div style="padding:10px 12px;border-bottom:1px solid var(--line2)">
+        <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b class="num">${esc(x.seat || '')}</b><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b><span class="tch-b">${esc(x.teacher || '')}</span>${x.status === '퇴원예정' ? '<span class="st out">퇴원예정</span>' : ''}<span style="margin-left:auto;color:var(--sub);font-size:12px" class="num">${esc(x.time || '')}</span></div>
+        <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div>${now(x)}</div>`;
+    if (!S.wide) { $('srvBox').innerHTML = rows.length ? rows.map(card).join('') : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`; return; }
+    $('srvBox').innerHTML = rows.length ? `<table class="sheet"><thead><tr><th>받은 시각</th><th>좌석</th><th>이름</th><th>담임</th><th>등원 예정</th><th>사유 (설문에 쓴 그대로)</th><th>지금 출결</th></tr></thead><tbody>${rows.map(x => `
+      <tr><td class="num">${esc(x.time || '')}</td><td>${esc(x.seat || '')}</td>
+      <td><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b> <span style="color:var(--mute)">${esc(x.student_id)}</span>${x.status === '퇴원예정' ? ' <span class="st out">퇴원예정</span>' : ''}</td>
+      <td>${esc(x.teacher || '')}</td><td><span class="rtag survey">${esc(x.arrival || '없음')}</span>${span(x)}</td>
+      <td style="white-space:pre-wrap;min-width:200px">${esc(x.reason || '')}</td><td>${now(x)}</td></tr>`).join('')}</tbody></table>`
+      : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`;
+  }
+  $('srvKpis').addEventListener('click', (e) => { const b = e.target.closest('[data-svf]'); if (!b || b.disabled) return; S.sv.f = S.sv.f === b.dataset.svf ? '' : b.dataset.svf; renderSrv(); });
+  $('srvT').onchange = () => renderSrv(); $('srvA').onchange = () => renderSrv(); $('srvQ').addEventListener('input', () => renderSrv());
+  $('srvReload').onclick = () => loadSrv();
+  $('srvBox').addEventListener('click', (e) => { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open, Math.max(0, lastOpenIdx())); });
 
   // ---------- 업무일지 (일지 · 현황판 · 부원장 전달사항) ----------
   //  구글 시트 "입시담임선생님 일자별 업무일지"를 옮긴 탭. 모든 선생님이 현황판을 볼 수 있고, 일지는 본인 것만 써요.
@@ -5177,7 +5271,7 @@ button.hm-n:hover{border-color:#C9CED6}
   $('plBody').addEventListener('click', (ev) => { const c = ev.target.closest('[data-pd]'); if (c && S.pl.data) planDayOpen(c.dataset.pd); });
   $('toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   render = keepScroll(render); renderAbs = keepScroll(renderAbs); renderSms = keepScroll(renderSms);
-  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty); renderPlan = keepScroll(renderPlan); renderHome = keepScroll(renderHome);
+  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderSrv = keepScroll(renderSrv); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty); renderPlan = keepScroll(renderPlan); renderHome = keepScroll(renderHome);
   wideMQ.addEventListener('change', render);
 
   // 20초마다 '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
@@ -5211,7 +5305,8 @@ button.hm-n:hover{border-color:#C9CED6}
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (queue.length) flushQueue();
-    if (S.tab === 'kio' && Date.now() - (S.kioAt || 0) > 30e3) loadKio();   // 태블릿 기록: 30초마다 새로
+    if (S.tab === 'kio' && Date.now() - (S.kioAt || 0) > 30e3) loadKio();
+    if (S.tab === 'srv' && Date.now() - (S.sv.at || 0) > 60e3) loadSrv(true);   // 설문: 1분마다   // 태블릿 기록: 30초마다 새로
     if (S.tab === 'abs' && S.absMode === 'sms' && Date.now() - (S.smsAt || 0) > 60e3) loadSms();
     if (S.tab === 'edu' && Date.now() - (S.ed.at || 0) > 60e3) loadEdu();   // 교육점수: 1분마다
     if (S.tab === 'close' && Date.now() - (S.cl.syncAt || 0) > 60e3) pollCloseSync();
