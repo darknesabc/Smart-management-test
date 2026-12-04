@@ -755,7 +755,7 @@ button.hm-n:hover{border-color:#C9CED6}
     </div>
     <p class="sms-note" id="edNote" style="margin:0"></p>
     <div id="edBody"></div>
-    <div class="legend"><span>지각 = 출결 지각 · 태블릿 지각 (하루 1점) · 1교시 결석 후 출석 · 미등원 문자 1번 = 지각 1점 · 2번 = 무단지각 5점 · 3번 = 무단결석 7점 (같은 날은 큰 것 하나만) · 취침 하루 3회마다 1점 · 7점 이상 항목(핸드폰 · 전자기기 · 무단이탈 · 무단결석)은 누적, 나머지는 매월 1일 초기화</span><span>점수 칸: 이번 달 다음에 <b style="color:#6B21A8">누적</b>(보라색) · 학생을 누르면 내역과 제외</span></div>
+    <div class="legend"><span>지각 = 출결 지각 · 태블릿 지각 (하루 1점) · 1교시 결석 후 출석 · 미등원 문자 1번 = 지각 1점 · 2번 = 무단지각 5점 · 3번 = 무단결석 7점 (설문이 덮는 교시 문자는 빼고 셈) (같은 날은 큰 것 하나만) · 취침 하루 3회마다 1점 · 7점 이상 항목(핸드폰 · 전자기기 · 무단이탈 · 무단결석)은 누적, 나머지는 매월 1일 초기화</span><span>점수 칸: 이번 달 다음에 <b style="color:#6B21A8">누적</b>(보라색) · 학생을 누르면 내역과 제외</span></div>
   </main>
 
   <main id="viewLeft" class="hidden">
@@ -1541,11 +1541,13 @@ button.hm-n:hover{border-color:#C9CED6}
       const e = c.ex[id], exd = !!(e && (e.rounds || []).includes(c.R));
       const why = [];
       if (exd) { why.push({ type: 'tch', text: '담임 제외 · 점수 안 들어감' }); why.push({ type: 'out', text: `${e.reason ? e.reason + ' · ' : ''}${e.by || ''}` }); }
+      const svs = r ? (((S.extras || {})[id] || {})[c.P] || []).filter(x => x.type === 'survey') : [];   // 그 교시를 덮는 설문 (50단계: 점수에서 빠짐)
+      if (svs.length) { why.push({ type: 'survey', text: '설문 · 점수 안 들어감' }); svs.forEach(x => why.push({ type: 'out', text: x.text.replace(/^설문 · /, '') })); }
       if (!r) why.push({ type: 'out', text: '지금 이 층 명렬에 없음' });
       else { const k = codeOf(r, c.P); if (k === '1') why.push({ type: 'att', text: '지금은 출석' }); else if (k === '2') why.push({ type: 'att', text: '지금은 지각' }); }
-      return { id, r: r || { seat: '', name: id, id, teacher: '' }, gone: !r, exd, why };
+      return { id, r: r || { seat: '', name: id, id, teacher: '' }, gone: !r, exd, off: exd || svs.length > 0, why };
     }).filter(x => !t || x.r.teacher === t).sort((a, b) => a.gone - b.gone || cmpSeat(a.r.seat, b.r.seat));
-    const exN = sentRows.filter(x => x.exd).length;
+    const exN = sentRows.filter(x => x.off).length;
     const fs = smsFirst(c);
     const skipped = c.skipped.filter(x => !c.sentIds.has(x.r.id) && !fs.ids.has(x.r.id));
     const cnt = { sent: sentRows.length, new: c.fresh.length, skip: skipped.length };
@@ -1553,9 +1555,9 @@ button.hm-n:hover{border-color:#C9CED6}
     const F = S.smsF || '';
     const kb = (k, label, n, color, sub) => `<button type="button" class="kpi ${F === k ? 'on' : ''}" data-sf="${k}" aria-pressed="${F === k}" ${n ? '' : 'disabled'}>
         <div class="l">${label}<span class="go">${F === k ? '보는 중' : '보기 ›'}</span></div><div class="v" style="color:${color}">${n}명${sub ? `<small style="font-size:12px;color:var(--sub);font-weight:600"> ${sub}</small>` : ''}</div></button>`;
-    const sentRow = (x) => `<div class="arow2" style="${x.exd ? 'opacity:.6' : ''}">
+    const sentRow = (x) => `<div class="arow2" style="${x.off ? 'opacity:.6' : ''}">
         <span class="num" style="width:64px;font-weight:700">${esc(x.r.seat)}</span>
-        <div class="who2"><b style="${x.exd ? 'text-decoration:line-through' : ''}">${x.gone ? '<span style="color:var(--sub)">이 층에 없는 학생</span>' : `<button type="button" class="name-btn" data-open="${esc(x.id)}" style="${x.exd ? 'text-decoration:line-through' : ''}">${esc(x.r.name)}</button>`}</b>${x.r.teacher ? `<span class="tch-b">${esc(x.r.teacher)}</span>` : ''}
+        <div class="who2"><b style="${x.off ? 'text-decoration:line-through' : ''}">${x.gone ? '<span style="color:var(--sub)">이 층에 없는 학생</span>' : `<button type="button" class="name-btn" data-open="${esc(x.id)}" style="${x.off ? 'text-decoration:line-through' : ''}">${esc(x.r.name)}</button>`}</b>${x.r.teacher ? `<span class="tch-b">${esc(x.r.teacher)}</span>` : ''}
           <div class="meta2 num">${esc(x.id)}</div>
           ${x.why.length ? `<div>${tagsHtml(x.why)}</div>` : ''}</div>
         <span class="ph num ${x.gone || phoneOf(x.r) ? '' : 'no'}">${x.gone ? '' : phoneOf(x.r) ? esc(phoneOf(x.r)) : '연락처 없음'}</span>
@@ -1569,7 +1571,7 @@ button.hm-n:hover{border-color:#C9CED6}
         ${kb('skip', '결석이지만 제외', skipped.length, 'var(--sub)')}
       </div>
       ${mine.map(m => `<div class="sms-sent">✓ ${esc(m.at)} ${esc(m.by)} 선생님이 ${c.R}교시 문자 발송 완료로 표시했어요 (${(m.ids || []).length}명)<button type="button" data-unsent="${m.id}">표시 취소</button></div>`).join('')}
-      <p class="sms-note">아래 "보낸 명단"은 발송 완료를 누를 때 저장된 명단 그대로예요. 보낸 뒤 담임 제외한 학생은 줄이 그어지고 교육점수에 들어가지 않아요.${c.fresh.length ? ' 보낸 뒤 새로 대상이 된 학생은 "미발송"에 따로 모았어요. 복사 · 저장 버튼은 미발송 학생만 담아요.' : ''}</p>
+      <p class="sms-note">아래 "보낸 명단"은 발송 완료를 누를 때 저장된 명단 그대로예요. 보낸 뒤 담임 제외했거나 그 교시를 덮는 설문이 들어온 학생은 줄이 그어지고 교육점수에 들어가지 않아요.${c.fresh.length ? ' 보낸 뒤 새로 대상이 된 학생은 "미발송"에 따로 모았어요. 복사 · 저장 버튼은 미발송 학생만 담아요.' : ''}</p>
       <details class="sms-tpl" ${S.tplOpen ? 'open' : ''}><summary>문자 문구 보기 · 수정 <small>${S.smsTpl ? `${esc(S.smsTpl.at)} ${esc(S.smsTpl.by)} 수정` : '<b style="color:var(--late)">이 층 문구가 아직 없어요. 수정에서 직통번호를 넣어 주세요</b>'}</small></summary>
         <pre>${esc(smsText(c.R))}</pre><button type="button" class="btn-line" data-sa="tpledit">문구 수정</button></details>
       ${c.fresh.length ? `<div class="sms-acts">
@@ -1581,7 +1583,7 @@ button.hm-n:hover{border-color:#C9CED6}
       </div>` : ''}
       <div class="fit" style="display:flex;flex-direction:column;gap:12px">
         ${showN && c.fresh.length ? `<section class="abs-sec"><h3><span style="color:var(--late)">미발송 ${c.fresh.length}명</span><small>보낸 뒤 새로 대상이 된 학생</small></h3>${c.fresh.map(x => smsRow(x, false)).join('')}</section>` : ''}
-        ${showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
+        ${showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 · 설문 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
           ${sentRows.length ? sentRows.map(sentRow).join('') : '<div style="padding:20px;color:var(--sub)">이 담임 학생은 보낸 명단에 없어요.</div>'}</section>` : ''}
         ${showS ? fs.html : ''}
         ${showS && skipped.length ? `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${skipped.length}명</span><small>빠진 이유</small></h3>${skipped.map(x => smsRow(x, true)).join('')}</section>` : ''}
