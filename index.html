@@ -4734,10 +4734,10 @@ button.hm-n:hover{border-color:#C9CED6}
 
   // ---------- 미등원 설문 (그날 · 그 층에 들어온 구글 폼 응답 전체) ----------
   //  work_survey_day (46단계, 설문 탭 권한 서버 확인). 지금 출결은 출결 화면(S.rows · S.att)에서 가져와요. 1분마다 새로
-  S.sv = { list: null, key: '', at: 0, err: '', f: '' };
+  S.sv = { list: null, um: [], key: '', at: 0, err: '', f: '' };
   async function loadSrv(quiet) {
     const V = S.sv, key = S.day + '|' + S.floor;
-    if (V.key !== key) { V.list = null; V.err = ''; V.f = ''; quiet = false; }
+    if (V.key !== key) { V.list = null; V.um = []; V.err = ''; V.f = ''; quiet = false; }
     V.key = key; V.at = Date.now();
     if (!quiet && !V.list) renderSrv();
     try {
@@ -4745,6 +4745,8 @@ button.hm-n:hover{border-color:#C9CED6}
       if (error) throw error;
       if (V.key !== key) return;
       V.list = data || []; V.err = '';
+      // 학생을 못 찾은 설문 (48단계). 함수가 없거나 실패하면 이 목록만 안 보여요
+      try { const r = await db.rpc('work_survey_unmatched', { p_day: S.day, p_floor: S.floor }); if (!r.error && V.key === key) V.um = r.data || []; } catch (e2) {}
     } catch (e) {
       if (V.key !== key) return;
       if (quiet && V.list) return;
@@ -4797,13 +4799,33 @@ button.hm-n:hover{border-color:#C9CED6}
     const card = (x) => `<div style="padding:10px 12px;border-bottom:1px solid var(--line2)">
         <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b class="num">${esc(x.seat || '')}</b><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b><span class="tch-b">${esc(x.teacher || '')}</span>${x.status === '퇴원예정' ? '<span class="st out">퇴원예정</span>' : ''}<span style="margin-left:auto;color:var(--sub);font-size:12px" class="num">${esc(x.time || '')}</span></div>
         <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div>${now(x)}</div>`;
-    if (!S.wide) { $('srvBox').innerHTML = rows.length ? rows.map(card).join('') : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`; return; }
+    if (!S.wide) { $('srvBox').innerHTML = rows.length ? rows.map(card).join('') : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`; srvUnmatched(); return; }
     $('srvBox').innerHTML = rows.length ? `<table class="sheet"><thead><tr><th>받은 시각</th><th>좌석</th><th>이름</th><th>담임</th><th>등원 예정</th><th>사유 (설문에 쓴 그대로)</th><th>지금 출결</th></tr></thead><tbody>${rows.map(x => `
       <tr><td class="num">${esc(x.time || '')}</td><td>${esc(x.seat || '')}</td>
       <td><b>${x.st.r ? `<button type="button" class="name-btn" data-open="${esc(x.student_id)}">${esc(x.name || '')}</button>` : esc(x.name || '')}</b> <span style="color:var(--mute)">${esc(x.student_id)}</span>${x.status === '퇴원예정' ? ' <span class="st out">퇴원예정</span>' : ''}</td>
       <td>${esc(x.teacher || '')}</td><td><span class="rtag survey">${esc(x.arrival || '없음')}</span>${span(x)}</td>
       <td style="white-space:pre-wrap;min-width:200px">${esc(x.reason || '')}</td><td>${now(x)}</td></tr>`).join('')}</tbody></table>`
       : `<div style="padding:24px;color:var(--mute)">${V.list.length ? '찾는 설문이 없어요.' : '이 날 들어온 설문이 없어요.'}</div>`;
+    srvUnmatched();
+  }
+  // 학생을 못 찾은 설문: 학번이 빈 설문 (설문에 쓴 좌석 앞자리로 층 구분). 검색어 · 등원 예정 거르기만 적용 (담임은 알 수 없음)
+  function srvUnmatched() {
+    const V = S.sv; const av = $('srvA').value;
+    const words = $('srvQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const list = (V.um || []).filter(x => (!av || (x.arrival || '(없음)') === av) && words.every(w => [x.name, x.seat, x.reason, x.arrival].join(' ').toLowerCase().includes(w)));
+    if (!list.length) return;
+    const why = (x) => {
+      const same = (x.same_name || []).filter(z => z !== String(x.seat || '').trim().toUpperCase());
+      if (!x.seat_name) return `좌석 <b>${esc(x.seat)}</b> 이 명렬에 없어요${same.length ? ` · 같은 이름은 ${same.map(esc).join(', ')}` : ''}`;
+      return `그 좌석은 <b>${esc(x.seat_name)}</b>${same.length ? ` · 같은 이름은 ${same.map(esc).join(', ')}` : ' · 이름이 달라요'}`;
+    };
+    const head = `<div style="margin:14px 12px 6px;font-weight:700;color:var(--late)">학생을 못 찾은 설문 ${list.length}건 <span style="font-weight:400;font-size:12px;color:var(--sub)">· 설문에 쓴 좌석 · 이름이 명렬과 달라요. 미등원 명단 · 문자에는 반영되지 않았어요. 시트 설문 탭 그 줄 K열에 학번을 적으면 1분 안에 붙어요.</span></div>`;
+    const body = S.wide ? `<table class="sheet"><thead><tr><th>받은 시각</th><th>설문에 쓴 좌석</th><th>설문에 쓴 이름</th><th>등원 예정</th><th>사유</th><th>왜 못 찾았나 (이 좌석 · 이름의 명렬 학생)</th></tr></thead><tbody>${list.map(x => `
+      <tr style="background:#FFF7ED"><td class="num">${esc(x.time || '')}</td><td><b>${esc(x.seat || '')}</b></td><td><b>${esc(x.name || '')}</b></td><td><span class="rtag survey">${esc(x.arrival || '없음')}</span></td><td style="white-space:pre-wrap">${esc(x.reason || '')}</td><td style="font-size:13px">${why(x)}</td></tr>`).join('')}</tbody></table>`
+      : list.map(x => `<div style="padding:10px 12px;border-bottom:1px solid var(--line2);background:#FFF7ED">
+        <div style="display:flex;gap:8px;align-items:baseline"><b>${esc(x.seat || '')}</b><b>${esc(x.name || '')}</b><span style="margin-left:auto;color:var(--sub);font-size:12px" class="num">${esc(x.time || '')}</span></div>
+        <div style="margin:4px 0"><span class="rtag survey">${esc(x.arrival || '없음')}</span> <span style="white-space:pre-wrap">${esc(x.reason || '')}</span></div><div style="font-size:12px">${why(x)}</div></div>`).join('');
+    $('srvBox').insertAdjacentHTML('beforeend', head + body);
   }
   $('srvKpis').addEventListener('click', (e) => { const b = e.target.closest('[data-svf]'); if (!b || b.disabled) return; S.sv.f = S.sv.f === b.dataset.svf ? '' : b.dataset.svf; renderSrv(); });
   $('srvT').onchange = () => renderSrv(); $('srvA').onchange = () => renderSrv(); $('srvQ').addEventListener('input', () => renderSrv());
