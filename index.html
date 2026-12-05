@@ -2533,6 +2533,10 @@ button.hm-n:hover{border-color:#C9CED6}
     let rows = D.rows.map(r => ({ name: r.name || '', teacher: exTeacher(r), gender: r.gender || gen[r.id] || '', track: r.track || '', no: r.no || '', seat: r.seat || '' }));
     if (o.noseat) rows = rows.concat(D.noseat.map(r => ({ name: r.name || '', teacher: r.ext ? '외부생' : (r.teacher || ''), gender: r.gender || gen[r.id] || '', track: r.track || '', no: r.no || '', seat: '' })));
     if (!rows.length) { toast('출력할 학생이 없어요.', { err: true }); return false; }
+    // 동명이인 표시(이름 끝 A·B·C) 빼기 — 담임까지 같은 동명이인이면 그대로 둠
+    const base = (n) => n.replace(/^([가-힣]{2,})\s*[A-Za-z]$/, '$1'), dup = {};
+    rows.forEach(r => { const k = base(r.name) + '|' + r.teacher; dup[k] = (dup[k] || 0) + 1; });
+    rows.forEach(r => { if (dup[base(r.name) + '|' + r.teacher] < 2) r.name = base(r.name); });
     const byName = (a, b) => a.name.localeCompare(b.name, 'ko') || a.no.localeCompare(b.no, 'ko', { numeric: true });
     const bySeat = (a, b) => (!a.seat - !b.seat) || cmpSeat(a.seat, b.seat) || a.seat.localeCompare(b.seat, 'ko', { numeric: true }) || byName(a, b);
     rows.sort(o.sort === 'seat' ? bySeat : byName);
@@ -2561,7 +2565,7 @@ button.hm-n:hover{border-color:#C9CED6}
       th,td{border:1px solid #000;text-align:center;padding:0 1px;white-space:nowrap;overflow:hidden}
       th{font-weight:800;background:#EDEDED;height:${o.two ? 8.5 : 10}mm;font-size:${o.two ? 12 : 15}pt}
       td{height:${o.two ? 7.2 : 8.5}mm;font-size:${o.two ? 13 : 16}pt}
-      td.no,td.seat{font-weight:800} td.no{letter-spacing:.2px} td.track{font-size:${o.two ? 11 : 14}pt;letter-spacing:-.3px}
+      td.no,td.seat{font-weight:800;background:#FFFF00} td.no{letter-spacing:.2px} td.track{font-size:${o.two ? 11 : 14}pt;letter-spacing:-.3px}
       .pn{position:absolute;bottom:0;right:0;font-size:9pt;color:#666}
       </style></head><body>${body}<script>window.onload=()=>{window.print();}<\/script></body></html>`);
     w.document.close();
