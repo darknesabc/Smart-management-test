@@ -715,6 +715,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <button type="button" class="btn-line" id="exNew">새 시험</button>
       <button type="button" class="btn-line" id="exEdit">설정</button>
       <button type="button" class="btn-line" id="exUp">명단 올리기</button>
+      <button type="button" class="btn-line" id="exPrint">수험번호 출력</button>
       <div class="seg" id="exMode" role="tablist" aria-label="모의고사 보기" style="margin-left:auto">
         <button type="button" data-xm="check" class="on">응시 체크</button><button type="button" data-xm="stat">응시현황</button><button type="button" data-xm="miss">미응시자</button>
       </div>
@@ -2386,7 +2387,7 @@ button.hm-n:hover{border-color:#C9CED6}
     $('exMode').querySelectorAll('[data-xm]').forEach(b => b.classList.toggle('on', b.dataset.xm === X.mode));
     const tot = X.rooms.reduce((a, r) => a + r.n, 0);
     $('exRoom').innerHTML = `<option value="" ${X.room === '' ? 'selected' : ''}>전체 (${tot}명)</option>` + X.rooms.map(r => `<option value="${esc(r.room)}" ${X.room === r.room ? 'selected' : ''}>${esc(r.room)}${r.ext ? ' · 외부' : ''} (${r.n}명)</option>`).join('');
-    const has = !!X.id; ['exEdit', 'exUp'].forEach(i => { $(i).disabled = !has; });
+    const has = !!X.id; ['exEdit', 'exUp', 'exPrint'].forEach(i => { $(i).disabled = !has; });
     const XP = exPerm(); ['exNew', 'exEdit', 'exUp'].forEach(i => $(i).classList.toggle('hidden', !XP.admin));
     if (L === null) { $('exBody').innerHTML = '<div class="empty-note">불러오는 중…</div>'; return; }
     if (!has) { $('exBody').innerHTML = '<div class="empty-note">아직 시험이 없어요. <b>새 시험</b>을 눌러 만들고, 수험번호 작업용 엑셀을 올려 주세요.</div>'; return; }
@@ -2496,6 +2497,76 @@ button.hm-n:hover{border-color:#C9CED6}
     $('exBody').querySelectorAll('[data-xb]').forEach(c => c.onchange = () => { const i = +c.dataset.xb; X.basis = c.checked ? [...new Set([...X.basis, i])].sort() : X.basis.filter(x => x !== i); renderExam(); });
     const sh = $('exMissShare'); if (sh) sh.onclick = () => openShare(`${X.room ? X.room + ' ' : ''}${D.exam.name} 미응시`, miss.map(item));
   }
+
+  // 수험번호 출력 (A3 세로, 엑셀 "수험번호_인쇄용" 양식) — 연락처 · 학번은 넣지 않음
+  const EXP_COLS = [['name', '이름', 17], ['teacher', '담임', 15], ['gender', '성별', 9], ['track', '계열', 16], ['no', '수험번호', 25], ['seat', '좌석번호', 20]];
+  function openExamPrint() {
+    const D = S.ex.data; if (!D) return toast('명단을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.', { err: true });
+    const room = S.ex.room || '', d = $('smsDlg');
+    const saved = (() => { try { return JSON.parse(ls.get('workExPrint', '{}')) || {}; } catch (e) { return {}; } })();
+    const cols = saved.cols || EXP_COLS.map(c => c[0]);
+    d.innerHTML = `<div class="sheet-box" style="max-width:520px"><div class="grab"></div>
+      <div class="sh-head"><div><div class="t1">수험번호 출력</div><div class="t2">${esc(room || '전체 고사장')} · ${D.rows.length}명 · A3 세로</div></div></div>
+      <div class="sh-sec"><div class="h">제목</div><input class="sms-in" id="xpTitle" maxlength="60" value="${esc(`${D.exam.name} 수험번호${room ? `(${room})` : ''}`)}"></div>
+      <div class="sh-sec"><div class="h">넣을 칸</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">${EXP_COLS.map(([k, t]) => `<label class="chk"><input type="checkbox" data-xpc="${k}" ${cols.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
+      <div class="sh-sec"><div class="h">순서 · 모양</div><div style="display:flex;flex-wrap:wrap;gap:4px 14px">
+        <label class="chk"><input type="radio" name="xpSort" value="name" ${saved.sort !== 'seat' ? 'checked' : ''}> 이름순</label>
+        <label class="chk"><input type="radio" name="xpSort" value="seat" ${saved.sort === 'seat' ? 'checked' : ''}> 좌석순</label>
+        <label class="chk"><input type="checkbox" id="xpTwo" ${saved.two !== false ? 'checked' : ''}> 한 장에 두 줄로</label>
+        <label class="chk"><input type="checkbox" id="xpHall" ${saved.hall ? 'checked' : ''}> 관마다 따로</label>
+        ${D.noseat.length ? `<label class="chk"><input type="checkbox" id="xpNoseat"> 시험 좌석 없는 학생 ${D.noseat.length}명도 넣기</label>` : ''}</div></div>
+      <p class="sms-note" style="margin:0">학생 연락처 · 학번은 넣지 않아요. 출력물은 게시 후 바로 걷어 주세요.</p>
+      <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-xpgo>출력</button></div></div>`;
+    d.classList.remove('hidden');
+    d.onclick = (ev) => {
+      if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      if (!ev.target.closest('[data-xpgo]')) return;
+      const o = { title: $('xpTitle').value.trim() || `${D.exam.name} 수험번호`, cols: [...d.querySelectorAll('[data-xpc]:checked')].map(c => c.dataset.xpc),
+        sort: (d.querySelector('[name=xpSort]:checked') || {}).value || 'name', two: $('xpTwo').checked, hall: $('xpHall').checked, noseat: !!($('xpNoseat') && $('xpNoseat').checked) };
+      if (!o.cols.length) return toast('넣을 칸을 하나 이상 골라 주세요.', { err: true });
+      ls.set('workExPrint', JSON.stringify({ cols: o.cols, sort: o.sort, two: o.two, hall: o.hall }));
+      if (examPrint(D, o)) stClose();
+    };
+  }
+  function examPrint(D, o) {
+    const gen = {}; (S.rows || []).forEach(r => { if (!r.empty && r.gender) gen[r.id] = r.gender; });   // 성별이 명단에 없으면 지금 층 좌석표에서
+    let rows = D.rows.map(r => ({ name: r.name || '', teacher: exTeacher(r), gender: r.gender || gen[r.id] || '', track: r.track || '', no: r.no || '', seat: r.seat || '' }));
+    if (o.noseat) rows = rows.concat(D.noseat.map(r => ({ name: r.name || '', teacher: r.ext ? '외부생' : (r.teacher || ''), gender: r.gender || gen[r.id] || '', track: r.track || '', no: r.no || '', seat: '' })));
+    if (!rows.length) { toast('출력할 학생이 없어요.', { err: true }); return false; }
+    const byName = (a, b) => a.name.localeCompare(b.name, 'ko') || a.no.localeCompare(b.no, 'ko', { numeric: true });
+    const bySeat = (a, b) => (!a.seat - !b.seat) || cmpSeat(a.seat, b.seat) || a.seat.localeCompare(b.seat, 'ko', { numeric: true }) || byName(a, b);
+    rows.sort(o.sort === 'seat' ? bySeat : byName);
+    const hallOf = (r) => { const m = /^(\d+-\d+)/.exec(r.seat); return m ? m[1] + '관' : (r.seat ? '기타' : '시험 좌석 없음'); };
+    const groups = [];
+    if (o.hall) { const m = new Map(); rows.forEach(r => { const h = hallOf(r); if (!m.has(h)) m.set(h, []); m.get(h).push(r); });
+      [...m.keys()].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true })).forEach(h => groups.push({ title: `${o.title}(${h})`, rows: m.get(h) })); }
+    else groups.push({ title: o.title, rows });
+    const C = EXP_COLS.filter(c => o.cols.includes(c[0])), wsum = C.reduce((a, c) => a + c[2], 0);
+    const per = o.two ? 50 : 43;                               // 한 칸에 들어가는 줄 수 (A3 세로)
+    const block = (list) => `<table><colgroup>${C.map(c => `<col style="width:${(c[2] / wsum * 100).toFixed(2)}%">`).join('')}</colgroup>
+      <thead><tr>${C.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead>
+      <tbody>${list.map(r => `<tr>${C.map(c => `<td class="${c[0]}">${esc(r[c[0]])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const pages = [];
+    groups.forEach(g => { const n = per * (o.two ? 2 : 1);
+      for (let i = 0; i < g.rows.length; i += n) { const pg = g.rows.slice(i, i + n); pages.push({ title: g.title, a: pg.slice(0, per), b: o.two ? pg.slice(per) : [] }); } });
+    const w = window.open('', '_blank'); if (!w) { toast('팝업이 막혀 있어요. 팝업을 허용해 주세요.', { err: true }); return false; }
+    const body = pages.map((p, i) => `<section class="pg"><h1>${esc(p.title)}</h1><div class="cols ${o.two ? 'two' : 'one'}">${block(p.a)}${o.two ? (p.b.length ? block(p.b) : '<div></div>') : ''}</div><div class="pn">${i + 1} / ${pages.length}</div></section>`).join('');
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.title)}</title><style>
+      @page{size:A3 portrait;margin:10mm 9mm} *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
+      body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;margin:0;color:#000}
+      .pg{height:398mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;position:relative} .pg:last-child{page-break-after:auto;break-after:auto}
+      h1{margin:0 0 3mm;text-align:center;font-weight:800;font-size:${o.two ? 32 : 28}pt;line-height:1.15}
+      .cols{display:grid;gap:6mm;align-items:start} .cols.two{grid-template-columns:1fr 1fr}
+      table{border-collapse:collapse;width:100%;table-layout:fixed;border:1.6px solid #000}
+      th,td{border:1px solid #000;text-align:center;padding:0 1px;white-space:nowrap;overflow:hidden}
+      th{font-weight:800;background:#EDEDED;height:${o.two ? 8.5 : 10}mm;font-size:${o.two ? 12 : 15}pt}
+      td{height:${o.two ? 7.2 : 8.5}mm;font-size:${o.two ? 13 : 16}pt}
+      td.no,td.seat{font-weight:800} td.no{letter-spacing:.2px} td.track{font-size:${o.two ? 11 : 14}pt;letter-spacing:-.3px}
+      .pn{position:absolute;bottom:0;right:0;font-size:9pt;color:#666}
+      </style></head><body>${body}<script>window.onload=()=>{window.print();}<\/script></body></html>`);
+    w.document.close();
+    return true;
+  }
   // 표 여러 개를 한 장으로
   function tableCanvas(title, sub, tables) {
     const F = '"Pretendard","Noto Sans KR","Malgun Gothic",sans-serif', M = 16, rowH = 30, capH = 30;
@@ -2543,6 +2614,7 @@ button.hm-n:hover{border-color:#C9CED6}
   });
   $('exBody').addEventListener('change', (e) => { if (e.target.id === 'exOnlyMiss') { S.ex.onlyMiss = e.target.checked; renderExam(); } });
   $('exBody').addEventListener('input', (e) => { if (e.target.id === 'exQ') { S.ex.q = e.target.value; renderExam(); } });
+  $('exPrint').onclick = () => openExamPrint();
   $('exMode').onclick = (e) => { const b = e.target.closest('[data-xm]'); if (!b) return; S.ex.mode = b.dataset.xm; renderExam(); };
   $('exRoom').onchange = () => { S.ex.roomUser = true; S.ex.room = $('exRoom').value; S.ex.hall = 'all'; S.ex.data = null; renderExam(); loadExamSheet(); };
   $('exSel').onchange = () => { S.ex.id = +$('exSel').value || null; ls.set('workExam', String(S.ex.id || '')); S.ex.data = null; S.ex.roomsFor = null; S.ex.roomUser = false; renderExam(); loadExamSheet(); };
