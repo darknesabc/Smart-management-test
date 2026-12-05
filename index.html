@@ -2383,10 +2383,11 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   function renderExam() {
     const X = S.ex, L = X.list;
-    $('exSel').innerHTML = L === null ? '<option>불러오는 중…</option>' : L.length ? L.map(e => `<option value="${e.id}" ${e.id === X.id ? 'selected' : ''}>${esc(e.date.slice(5).replace('-', '/'))} ${esc(e.name)} (${e.n}명)</option>`).join('') : '<option value="">시험이 없어요</option>';
+    const setOpts = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };   // 같으면 그대로 (펼친 목록이 15초 새로고침에 닫히지 않게)
+    setOpts($('exSel'), L === null ? '<option>불러오는 중…</option>' : L.length ? L.map(e => `<option value="${e.id}" ${e.id === X.id ? 'selected' : ''}>${esc(e.date.slice(5).replace('-', '/'))} ${esc(e.name)} (${e.n}명)</option>`).join('') : '<option value="">시험이 없어요</option>');
     $('exMode').querySelectorAll('[data-xm]').forEach(b => b.classList.toggle('on', b.dataset.xm === X.mode));
     const tot = X.rooms.reduce((a, r) => a + r.n, 0);
-    $('exRoom').innerHTML = `<option value="" ${X.room === '' ? 'selected' : ''}>전체 (${tot}명)</option>` + X.rooms.map(r => `<option value="${esc(r.room)}" ${X.room === r.room ? 'selected' : ''}>${esc(r.room)}${r.ext ? ' · 외부' : ''} (${r.n}명)</option>`).join('');
+    setOpts($('exRoom'), `<option value="" ${X.room === '' ? 'selected' : ''}>전체 (${tot}명)</option>` + X.rooms.map(r => `<option value="${esc(r.room)}" ${X.room === r.room ? 'selected' : ''}>${esc(r.room)}${r.ext ? ' · 외부' : ''} (${r.n}명)</option>`).join(''));
     const has = !!X.id; ['exEdit', 'exUp', 'exPrint'].forEach(i => { $(i).disabled = !has; });
     const XP = exPerm(); ['exNew', 'exEdit', 'exUp'].forEach(i => $(i).classList.toggle('hidden', !XP.admin));
     if (L === null) { $('exBody').innerHTML = '<div class="empty-note">불러오는 중…</div>'; return; }
@@ -2553,8 +2554,14 @@ button.hm-n:hover{border-color:#C9CED6}
     const pages = [];
     groups.forEach(g => { const n = per * (o.two ? 2 : 1);
       for (let i = 0; i < g.rows.length; i += n) { const pg = g.rows.slice(i, i + n); pages.push({ title: g.title, a: pg.slice(0, per), b: o.two ? pg.slice(per) : [] }); } });
-    const w = window.open('', '_blank'); if (!w) { toast('팝업이 막혀 있어요. 팝업을 허용해 주세요.', { err: true }); return false; }
     const body = pages.map((p, i) => `<section class="pg"><h1>${esc(p.title)}</h1><div class="cols ${o.two ? 'two' : 'one'}">${block(p.a)}${o.two ? (p.b.length ? block(p.b) : '<div></div>') : ''}</div><div class="pn">${i + 1} / ${pages.length}</div></section>`).join('');
+    // 새 창 대신 숨은 칸(iframe)에서 인쇄 — 새 창 인쇄 중엔 이 화면이 멈춰서 시험 · 고사장 선택이 안 눌림
+    const old = $('exPrintFrame'); if (old) old.remove();
+    const fr = document.createElement('iframe'); fr.id = 'exPrintFrame'; fr.setAttribute('aria-hidden', 'true');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(fr);
+    const w = fr.contentWindow;
+    w.document.open();
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(o.title)}</title><style>
       @page{size:A3 portrait;margin:10mm 9mm} *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}
       body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;margin:0;color:#000}
@@ -2567,8 +2574,12 @@ button.hm-n:hover{border-color:#C9CED6}
       td{height:${o.two ? 7.2 : 8.5}mm;font-size:${o.two ? 13 : 16}pt}
       td.no,td.seat{font-weight:800;background:#FFFF00} td.no{letter-spacing:.2px} td.track{font-size:${o.two ? 11 : 14}pt;letter-spacing:-.3px}
       .pn{position:absolute;bottom:0;right:0;font-size:9pt;color:#666}
-      </style></head><body>${body}<script>window.onload=()=>{window.print();}<\/script></body></html>`);
+      </style></head><body>${body}</body></html>`);
     w.document.close();
+    let gone = false; const done = () => { if (gone) return; gone = true; setTimeout(() => fr.remove(), 500); };
+    w.addEventListener('afterprint', done);
+    setTimeout(() => { try { w.focus(); w.print(); } catch (e) { toast('인쇄 창을 열지 못했어요.', { err: true }); done(); } }, 300);   // 글꼴 · 표 그릴 시간
+    setTimeout(done, 10 * 60e3);
     return true;
   }
   // 표 여러 개를 한 장으로
