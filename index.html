@@ -1209,7 +1209,9 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   function tagsHtml(list) { return list.map(x => `<span class="rtag ${x.type}">${esc(x.text)}</span>`).join(''); }
   function setChar(s, i, c) { return s.slice(0, i) + c + s.slice(i + 1); }
-  function firstLateAt(r) { if (codeOf(r, 0) !== '3' || reasonsOf(r, 0).length) return 0; const k = [1, 2, 3, 4, 5, 6, 7].find(i => ['1', '2'].includes(codeOf(r, i))); return k ? k + 1 : 0; }   // 온 교시 (0 = 해당 없음)
+  // 53단계와 같은 기준: 이 층에서 그날 1교시를 한 명도 출석 · 지각으로 안 찍었으면(1교시 출결 안 한 날) 계산 안 함
+  function firstChecked() { return S.rows.some(x => !x.empty && ['1', '2'].includes(codeOf(x, 0))); }
+  function firstLateAt(r) { if (codeOf(r, 0) !== '3' || reasonsOf(r, 0).length || !firstChecked()) return 0; const k = [1, 2, 3, 4, 5, 6, 7].find(i => ['1', '2'].includes(codeOf(r, i))); return k ? k + 1 : 0; }   // 온 교시 (0 = 해당 없음)
   function firstExd(r) { const e = (((S.sms && S.sms.exclude) || []).find(x => x.student_id === r.id)); return !!(e && (e.rounds || []).includes(1)); }
   const firstTag = (r) => firstLateAt(r) && !firstExd(r) ? '<span class="rtag" style="background:#FFF4E5;color:#9A3412;margin-left:6px" title="1교시 결석 후 출석 · 교육점수 지각 1점">지각으로 계산됨</span>' : '';
   function codeOf(r, i) { const a = S.att[r.id]; return a ? a.codes[i] : '3'; }
@@ -4294,14 +4296,15 @@ button.hm-n:hover{border-color:#C9CED6}
     const H = S.hm, key = S.day + '|' + S.floor;
     if (!S.day) return;
     if (!force && H.key === key && Date.now() - H.at < 60e3) return renderHome();
-    if (H.key !== key) { Object.assign(H, { sms: null, sleep: null, edu: null, exam: null, dy: null, dyY: null, plan: null, err: {} }); }
+    if (H.key !== key) { Object.assign(H, { sms: null, sleep: null, edu: null, eduAt: 0, exam: null, dy: null, dyY: null, plan: null, err: {} }); }
     H.key = key; H.at = Date.now(); H.err = H.err || {};
     const day = S.day, floor = S.floor, ok = (t) => tabAllowed(t);
     const call = async (name, fn, args) => { try { const { data, error } = await db.rpc(fn, args); if (error) throw error; if (H.key === key) { H[name] = data || (name === 'sleep' ? {} : data); delete H.err[name]; } } catch (e) { if (H.key === key) H.err[name] = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : '불러오지 못했어요.'; } };
     const jobs = [];
     if (ok('abs')) jobs.push(call('sms', 'work_sms_data', { p_day: day, p_floor: floor }));
     if (ok('sleep') || ok('edu')) jobs.push(call('sleep', 'work_sleep_day', { p_day: day, p_floor: floor }));
-    if (ok('edu')) { H.eduMonth = edMonthOf(day); jobs.push(call('edu', 'work_edu_month', { p_month: H.eduMonth, p_floor: floor, p_cum: EDU_CUM })); }
+    // 교육점수는 계산이 무거워서 홈에서는 5분마다만 (처음 · 날짜/층 바꿀 때는 바로)
+    if (ok('edu') && (!H.edu || Date.now() - (H.eduAt || 0) > 5 * 60e3)) { H.eduMonth = edMonthOf(day); H.eduAt = Date.now(); jobs.push(call('edu', 'work_edu_month', { p_month: H.eduMonth, p_floor: floor, p_cum: EDU_CUM })); }
     if (ok('diary') || ok('duty')) { jobs.push(call('dy', 'work_diary_board', { p_day: day })); jobs.push(call('dyY', 'work_diary_board', { p_day: addDays(day, -1) })); }
     if (ok('plan')) jobs.push(call('plan', 'work_plan_month', { p_month: monthOf(day) }));
     if (ok('exam')) jobs.push((async () => {
