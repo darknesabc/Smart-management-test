@@ -998,7 +998,10 @@ button.hm-n:hover{border-color:#C9CED6}
     clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hidden'), opts.undo ? 6000 : 3200);
   }
   function isNetErr(e) { const m = String(e?.message || e || ''); return /Failed to fetch|NetworkError|Load failed|network/i.test(m) || !navigator.onLine; }
-  function setNet(off) { $('net').classList.toggle('hidden', !off); }
+  function setNet(off) {
+    $('net').classList.toggle('hidden', !off);
+    if (off) { const n = $('net'); n.dataset.t ||= n.textContent; n.textContent = n.dataset.t + (queue.length ? ` · 저장 대기 출결 ${queue.length}칸 (창을 닫으면 사라져요)` : ''); }
+  }
   window.addEventListener('online', () => { setNet(false); flushQueue(); load(); });
   window.addEventListener('offline', () => setNet(true));
 
@@ -1023,9 +1026,14 @@ button.hm-n:hover{border-color:#C9CED6}
     } finally { $('lbtn').disabled = false; }
   });
   $('logoutBtn').addEventListener('click', async () => {
+    const dirty = Object.values(S.dy.drafts || {}).some(d => d.dirty);
+    if ((dirty || queue.length) && !confirm(`${dirty ? '저장 안 한 업무일지 글' : ''}${dirty && queue.length ? '과 ' : ''}${queue.length ? `인터넷이 끊겨 저장 대기 중인 출결 ${queue.length}칸` : ''}이 있어요.\n로그아웃하면 사라져요. 그래도 로그아웃할까요?`)) return;
     try { await db.auth.signOut({ scope: 'local' }); } catch (e) {}
     try { if (rtCh) { db.removeChannel(rtCh); rtCh = null; } } catch (e) {}
     S.data = null; showLogin();
+    // 공용 PC: 앞 선생님이 쓰던 업무일지 글 · 대기 출결 · 탭 자료가 남지 않게 페이지를 새로 열어요 (2026-12-05)
+    queue.length = 0; S.dy.drafts = {};
+    location.reload();
   });
 
   async function showApp(session) {
@@ -1245,7 +1253,7 @@ button.hm-n:hover{border-color:#C9CED6}
       await sendAtt(job);
       if (S.pending[key] === code) delete S.pending[key];
     } catch (e) {
-      if (isNetErr(e)) { setNet(true); queue.push(job); }
+      if (isNetErr(e)) { queue.push(job); setNet(true); }
       else {
         delete S.pending[key];
         if (S.day === day && S.att[r.id]) { S.att[r.id].codes = setChar(S.att[r.id].codes, i, prev); render(); }
@@ -2986,23 +2994,33 @@ button.hm-n:hover{border-color:#C9CED6}
     const r = edBase(false).find(x => x.id === id); if (!r) return;
     const o = edCompute()[id] || { ev: [], mon: [], cumEv: [], voided: [], total: 0, mTotal: 0, cTotal: 0 };
     const d = $('smsDlg');
-    const line = (e, voided) => `<div class="arow2" style="${voided ? 'opacity:.55' : ''}"><span class="num" style="width:64px;font-weight:700">${mdY(e.day)}</span>
-      <div class="who2"><b style="${voided ? 'text-decoration:line-through' : ''}">${esc(e.reason)}</b> <span class="meta2">${e.pts}점 · ${esc(e.src)}</span></div>
+    // 제외 기록: 누가 · 왜 (서버 work_edu_void 의 created_by · note, 2026-12-05)
+    const vmap = {}; (S.ed.data?.void || []).forEach(v => { vmap[`${v.id}|${v.day}|${v.reason}`] = v; });
+    const vInfo = (e) => { const v = vmap[`${id}|${e.day}|${e.reason}`]; if (!v) return ''; const by = String(v.by || '').split('@')[0];
+      return `<div class="meta2" style="color:#6B21A8">제외${by ? ` · ${esc(by)} 선생님` : ''}${v.note ? ` · ${esc(v.note)}` : ' · 사유 없음'}</div>`; };
+    const line = (e, voided) => `<div class="arow2" style="${voided ? 'opacity:.7' : ''}"><span class="num" style="width:64px;font-weight:700">${mdY(e.day)}</span>
+      <div class="who2"><b style="${voided ? 'text-decoration:line-through' : ''}">${esc(e.reason)}</b> <span class="meta2">${e.pts}점 · ${esc(e.src)}</span>${voided ? vInfo(e) : ''}</div>
       <button type="button" class="btn-line" data-evd="${esc(e.day)}" data-evr="${esc(e.reason)}" data-evon="${voided ? '0' : '1'}">${voided ? '제외 취소' : '제외'}</button></div>`;
     d.innerHTML = `<div class="sheet-box" style="max-width:560px"><div class="grab"></div>
       <div class="sh-head"><div><div class="t1">${esc(r.seat)} · ${esc(r.teacher)} · ${E_MONTH()}</div><div class="t2">${esc(r.name)} ${o.total}점</div><div class="t1">이번 달 ${o.mTotal}점 · 누적 ${o.cTotal}점</div></div></div>
       <div style="max-height:55vh;overflow:auto"><div class="sh-cap">이번 달 (매월 1일 초기화)</div>${o.mon.length ? o.mon.map(e => line(e, false)).join('') : '<p class="sms-note">이번 달 점수가 없어요.</p>'}
       <div class="sh-cap" style="margin-top:10px">누적 (7점 이상 항목, 초기화 없음)</div>${o.cumEv.length ? o.cumEv.map(e => line(e, false)).join('') : '<p class="sms-note">누적 점수가 없어요.</p>'}
       ${o.voided.length ? `<div class="sh-cap" style="margin-top:10px">제외한 점수</div>${o.voided.map(e => line(e, true)).join('')}` : ''}</div>
-      <p class="sms-note" style="margin:0">잘못 들어간 점수는 <b>제외</b>를 누르면 리포트에서만 빠져요. 원래 기록은 그대로 남아요.</p>
+      <p class="sms-note" style="margin:0">잘못 들어간 점수는 <b>제외</b>를 누르고 사유를 적으면 리포트에서만 빠져요. 원래 기록은 그대로 남고, 누가 · 왜 뺐는지 여기에 보여요.</p>
       <div style="display:flex"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button></div></div>`;
     d.classList.remove('hidden');
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) { d.classList.add('hidden'); d.innerHTML = ''; return; }
       const b = ev.target.closest('[data-evd]'); if (!b) return;
-      const on = b.dataset.evon === '1'; b.disabled = true;
+      const on = b.dataset.evon === '1'; let note = null;
+      if (on) {   // 제외: 사유 한 줄 (필수)
+        note = prompt(`${mdY(b.dataset.evd)} ${b.dataset.evr} 점수를 리포트에서 뺄까요?\n제외 사유를 적어 주세요. (예: 병원 진료 확인서 받음)`, '');
+        if (note === null) return; note = note.trim().slice(0, 100);
+        if (!note) return toast('제외 사유를 적어야 뺄 수 있어요.', { err: true });
+      } else if (!confirm(`${mdY(b.dataset.evd)} ${b.dataset.evr} 제외를 취소하고 점수를 다시 넣을까요?`)) return;
+      b.disabled = true;
       try {
-        const { error } = await db.rpc('work_edu_set_void', { p_student_id: id, p_day: b.dataset.evd, p_reason: b.dataset.evr, p_on: on, p_note: null }); if (error) throw error;
+        const { error } = await db.rpc('work_edu_set_void', { p_student_id: id, p_day: b.dataset.evd, p_reason: b.dataset.evr, p_on: on, p_note: note }); if (error) throw error;
         toast(on ? '리포트에서 뺐어요.' : '다시 넣었어요.'); await loadEdu(); openEduDetail(id);
       } catch (err) { b.disabled = false; toast(isNetErr(err) ? '인터넷 연결을 확인해 주세요.' : (err.message || '저장하지 못했어요.'), { err: true }); }
     };
@@ -3772,13 +3790,36 @@ button.hm-n:hover{border-color:#C9CED6}
           <input id="sTitle" maxlength="40" placeholder="예: 병원" aria-label="스케줄 이름">
           <button type="button" class="btn-dark" data-sadd>추가</button></div>
         <label class="chk" style="height:auto;min-height:40px"><input type="checkbox" id="sWeekly"> 매주 ${WD[new Date(S.day + 'T00:00:00Z').getUTCDay()]}요일 반복</label>
-      </div></div>`;
+      </div>${S.isAdmin ? attLogHtml() : ''}</div>`;
+    if (S.isAdmin) loadAttLog();
+  }
+  // 출결 마지막 수정 · 변경 기록 (56단계, 관리자만 · 서버도 관리자만 돌려줌. 변경 기록은 지난 날짜만 남음)
+  const alKey = () => `${detailId}|${S.day}`;
+  async function loadAttLog(force) {
+    if (!S.isAdmin || !detailId) return;
+    const k = alKey(), same = S.alog && S.alog.k === k;
+    if (same && !force) return;
+    S.alog = { k, data: same ? S.alog.data : null, open: same ? S.alog.open : false };
+    let data;
+    try { const r = await db.rpc('work_att_log_get', { p_student_id: detailId, p_day: S.day }); if (r.error) throw r.error; data = r.data || {}; }
+    catch (e) { data = { err: true }; }
+    if (S.alog && S.alog.k === k) { S.alog.data = data; if (detailId && alKey() === k) renderDetail(); }
+  }
+  function attLogHtml() {
+    const A = S.alog && S.alog.k === alKey() ? S.alog : null, D = A && A.data, C = { 1: '출석', 2: '지각', 3: '결석' };
+    const head = !D ? '마지막 수정 불러오는 중…' : D.err ? '변경 기록을 불러오지 못했어요.' : D.last ? `마지막 수정: ${esc(D.last.by)} 선생님 · ${esc(D.last.at)}` : '마지막 수정 기록 없음';
+    const list = A && A.open && D && D.items ? (D.items.length
+      ? `<div class="meta2" style="margin-top:6px;line-height:1.7">${D.items.map(x => `${esc(x.at)} ${esc(x.by)} · ${+x.p}교시 ${C[x.o] || '–'} → ${C[x.n] || '–'}`).join('<br>')}</div>`
+      : '<div class="meta2" style="margin-top:6px">이날 변경 기록이 없어요. (오늘 날짜 출결은 기록하지 않아요)</div>') : '';
+    return `<div class="sh-sec"><div class="meta2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--mute)">${head}
+      ${D && !D.err ? `<button type="button" class="btn-line" data-alog style="min-height:28px;padding:0 10px">${A.open ? '변경 기록 접기' : `변경 기록 ${(D.items || []).length}건`}</button>` : ''}<small>관리자만 보여요</small></div>${list}</div>`;
   }
   $('detail').addEventListener('click', async (ev) => {
     if (ev.target === $('detail') || ev.target.closest('[data-close]')) return closeDetail();
     const r = S.rows.find(x => x.id === detailId); if (!r) return;
     const dp = ev.target.closest('[data-dp]'); if (dp) { detailP = +dp.dataset.dp; return renderDetail(); }
-    const set = ev.target.closest('[data-set]'); if (set) { await setAtt(r, detailP, set.dataset.set); return renderDetail(); }
+    const set = ev.target.closest('[data-set]'); if (set) { await setAtt(r, detailP, set.dataset.set); renderDetail(); return loadAttLog(true); }
+    if (ev.target.closest('[data-alog]')) { if (S.alog) S.alog.open = !S.alog.open; return renderDetail(); }
     if (ev.target.closest('[data-memo]')) {
       const v = $('memoIn').value.trim();
       try {
@@ -5146,7 +5187,7 @@ button.hm-n:hover{border-color:#C9CED6}
       catch (e) { toast(dyErr(e), { err: true }); }
     }
   });
-  window.addEventListener('beforeunload', (e) => { if (Object.values(S.dy.drafts).some(d => d.dirty)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (Object.values(S.dy.drafts).some(d => d.dirty) || queue.length) { e.preventDefault(); e.returnValue = ''; } });   // 저장 안 된 업무일지 글 · 인터넷 끊겨 대기 중인 출결
   $('dyParts').onclick = (ev) => { const b = ev.target.closest('[data-dp]'); if (!b) return; S.dy.part = b.dataset.dp; ls.set('diaryPart', S.dy.part); renderDiary(); };
   $('dyReload').onclick = () => loadDiary(true);
   // 근무 / 휴무 바꾸기 (관리자 · 전달사항 담당)
