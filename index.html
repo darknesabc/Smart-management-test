@@ -496,7 +496,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
 .pl-c.hol .pl-dn,.pl-hol{color:#DC2626}
 .pl-legend b{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin-right:4px}
 .ev-row{display:flex;gap:8px;align-items:center;border:1px solid var(--line2);border-radius:10px;padding:6px 10px} .ev-row .pl-ev{font-size:13px;padding:1px 6px}
-.ev-row:has(.ev-note){flex-wrap:wrap} .ev-row:has(.ev-note) .pl-ev{margin-right:auto} .ev-note{order:9;flex-basis:100%;border-top:1px dashed var(--line2);padding-top:8px;word-break:keep-all;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.5;color:var(--ink)} .ev-ln{display:flex;gap:8px;align-items:flex-start} .ev-t{flex:none;min-width:46px;text-align:center;font-size:11.5px;color:#1D4ED8;background:var(--okSoft);border-radius:6px;padding:1px 6px;margin-top:1px} .ev-ln2{color:var(--mute);font-size:12px}
+.ev-row:has(.ev-note){flex-wrap:wrap} .ev-row:has(.ev-note) .pl-ev{margin-right:auto} .ev-note{order:9;flex-basis:100%;border-top:1px dashed var(--line2);padding-top:8px;word-break:keep-all;display:flex;flex-direction:column;gap:4px;font-size:12.5px;line-height:1.5;color:var(--ink)} .ev-ln{display:flex;gap:8px;align-items:flex-start} .ev-t{flex:none;min-width:46px;text-align:center;font-size:11.5px;color:#1D4ED8;background:var(--okSoft);border-radius:6px;padding:1px 6px;margin-top:1px} .ev-ln2{color:var(--mute);font-size:12px} .ev-rg{font-style:normal;font-size:11px;font-weight:700;color:var(--sub);background:#F1F3F5;border-radius:4px;padding:0 5px;margin:0 3px 0 1px;white-space:nowrap} .ev-rg:first-child{margin-left:0}
 .ev-form{display:flex;gap:6px;flex-wrap:wrap;align-items:center} .ev-form select,.ev-form input{height:40px;border:1px solid #D5D9E0;border-radius:10px;padding:0 10px;font:inherit;font-size:14px;background:#fff}
 .ev-form .grow{flex:1;min-width:150px}
 .pl-legend{flex-wrap:wrap;row-gap:4px} .pl-legend span{white-space:nowrap}
@@ -5408,12 +5408,13 @@ button.hm-n:hover{border-color:#C9CED6}
   const evRange = (e) => e.end_day ? `${+e.day.slice(5, 7)}/${+e.day.slice(8, 10)} ~ ${+e.end_day.slice(5, 7)}/${+e.end_day.slice(8, 10)}` : '';
   const evHtml = (e) => `<div class="pl-ev ev-${esc(e.kind)}" title="${esc([e.name, evRange(e), e.note].filter(Boolean).join(' · '))}">${esc(e.name)}</div>`;
   // 메모에 ' / ' 가 있으면 줄마다 나눠 보여 줌 ('17시: …' 꼴이면 앞 시각을 배지로). 없으면 예전처럼 한 줄
+  const evRg = (t) => esc(t).replace(/\[([^\]]{1,12})\]/g, '<i class="ev-rg">$1</i>');   // [서울] → 회색 지역 꼬리표
   const evNoteHtml = (e) => {
     const segs = String(e.note || '').split(' / ').map(s => s.trim()).filter(Boolean);
     if (segs.length < 2) return `<span class="meta2" style="flex:1">${esc([evRange(e), e.note].filter(Boolean).join(' · '))}</span>`;
     return `<div class="ev-note">${evRange(e) ? `<div class="meta2">${esc(evRange(e))}</div>` : ''}${segs.map(s => {
       const m = s.match(/^(\d{1,2}(?::\d{2})?시?)\s*:\s*(.+)$/);
-      return m ? `<div class="ev-ln"><b class="ev-t">${esc(m[1])}</b><span>${esc(m[2])}</span></div>` : `<div class="ev-ln ev-ln2">${esc(s)}</div>`; }).join('')}</div>`;
+      return m ? `<div class="ev-ln"><b class="ev-t">${esc(m[1])}</b><span>${evRg(m[2])}</span></div>` : `<div class="ev-ln ev-ln2">${evRg(s)}</div>`; }).join('')}</div>`;
   };
   const plHol = (d) => plEvents(d).some(e => e.kind === 'holiday');
   function renderPlan() {
