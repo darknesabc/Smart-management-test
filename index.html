@@ -104,6 +104,8 @@ table.sheet tr.grp td{background:#FAFBFC;color:var(--sub);font-weight:700;font-s
 .st{font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:var(--okSoft);color:var(--ok)}
 .st.out{background:var(--lateSoft);color:#9A3412}
 .st.empty{background:#E9ECF1;color:var(--sub);font-weight:500}
+.st.blank{background:#fff;color:var(--mute);border:1px dashed #C9CED6;font-weight:500}
+.st.pre{background:#EEF2FF;color:#3730A3}
 .name-btn{border:0;background:none;padding:0;font-weight:700;text-decoration:underline dotted #C4C9D2;text-underline-offset:3px;min-height:32px}
 
 .cell{width:78px;min-height:40px;border-radius:8px;font-size:12px;font-weight:700;padding:2px 3px;line-height:1.2;border:1.5px solid #9AA1AD;background:#fff;color:var(--ink)}
@@ -612,7 +614,7 @@ button.hm-n:hover{border-color:#C9CED6}
       </div>
       <label class="chk"><input type="checkbox" id="onlyAbsent"><span id="onlyAbsentText">결석만</span></label>
       <label class="ctl opt">담임 <select id="fTeacher"><option value="">전체</option></select></label>
-      <label class="ctl opt">구분 <select id="fStatus"><option value="">전체</option><option>재원중</option><option>퇴원예정</option><option>잔여석</option></select></label>
+      <label class="ctl opt">구분 <select id="fStatus"><option value="">전체</option></select></label>
       <label class="ctl search"><span class="sr">검색</span><input type="search" id="fQ" placeholder="이름 · 좌석 · 학번"></label>
     </div>
     <div id="sheetArea"></div>
@@ -1272,13 +1274,27 @@ button.hm-n:hover{border-color:#C9CED6}
   }
 
   // ---------- 필터 ----------
+  // 구분: 명렬 상태 그대로 표시 (빈 값은 '공란'). 입학예정은 아직 안 다니는 학생이라 결석 수 · 미등원 명단 · 문자 · 등원 현황 · 인원보고에서 뺌
+  const ST_BLANK = '__blank';
+  const ST_BASE = ['재원중', '신규', '퇴원예정', '입학예정'];
+  const isPre = (r) => !r.empty && r.status === '입학예정';
+  const inRoll = (r) => !r.empty && r.status !== '입학예정';
+  function fillStatusSel() {
+    const sel = $('fStatus'); if (!sel) return;
+    const have = new Set(S.rows.filter(r => !r.empty && r.status).map(r => r.status));
+    const list = ST_BASE.concat([...have].filter(x => !ST_BASE.includes(x)).sort());
+    const opts = [['', '전체'], ...list.map(x => [x, x]), [ST_BLANK, '공란'], ['잔여석', '잔여석']];
+    if (S.fStatus && !opts.some(o => o[0] === S.fStatus)) opts.push([S.fStatus, S.fStatus]);
+    const html = opts.map(([v, t]) => `<option value="${esc(v)}" ${v === S.fStatus ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    if (sel.innerHTML !== html) sel.innerHTML = html;
+  }
   function visibleRows() {
     const P = S.range === 'day' ? null : S.period;
     const open = lastOpenIdx();
     const q = S.q.trim(); const qU = q.toUpperCase();
     return S.rows.filter(r => {
       if (S.hall !== 'all' && r.hall !== +S.hall) return false;
-      if (S.fStatus) { if (S.fStatus === '잔여석') { if (!r.empty) return false; } else if (r.empty || r.status !== S.fStatus) return false; }
+      if (S.fStatus) { if (S.fStatus === '잔여석') { if (!r.empty) return false; } else if (S.fStatus === ST_BLANK) { if (r.empty || r.status) return false; } else if (r.empty || r.status !== S.fStatus) return false; }
       if (S.fTeacher && (r.empty || r.teacher !== S.fTeacher)) return false;
       if (q && (r.empty || !(r.name.includes(q) || r.seat.includes(qU) || String(r.id).includes(q)))) return false;
       if (S.onlyAbsent) {
@@ -1317,11 +1333,13 @@ button.hm-n:hover{border-color:#C9CED6}
     $('modeOk').classList.toggle('on', S.mode === 1); $('modeLate').classList.toggle('on', S.mode === 2);
     $('modeOk').setAttribute('aria-pressed', S.mode === 1); $('modeLate').setAttribute('aria-pressed', S.mode === 2);
     $('onlyAbsent').checked = S.onlyAbsent;
+    fillStatusSel();
     $('onlyAbsentText').textContent = S.range === 'day' ? '지금까지 결석 있는 학생만' : `${S.period + 1}교시 결석만`;
   }
   function renderKpis() {
     const P = S.range === 'day' ? (isToday() ? currentPeriodIdx() : 7) : S.period;
-    const live = S.rows.filter(r => !r.empty && (S.hall === 'all' || r.hall === +S.hall));
+    const live = S.rows.filter(r => inRoll(r) && (S.hall === 'all' || r.hall === +S.hall));
+    const pre = S.rows.filter(r => isPre(r) && (S.hall === 'all' || r.hall === +S.hall)).length;
     const came = live.filter(r => codeOf(r, P) !== '3').length;
     const sch = live.filter(r => schedOf(r, P).length).length;
     const empty = S.rows.filter(r => r.empty && (S.hall === 'all' || r.hall === +S.hall)).length;
@@ -1329,7 +1347,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const future = S.day > S.today || (isToday() && P > currentPeriodIdx());
     $('kpis').innerHTML = `
       <div class="kpi"><div class="l">${S.range === 'day' ? (isToday() ? '지금' : '보는 날') : '보는 교시'}</div><div class="v">${P + 1}교시 <small>${PT[P][1]}–${PT[P][2]}</small></div></div>
-      <div class="kpi"><div class="l">등원</div><div class="v">${came} <small>/ ${live.length}명</small></div><div class="bar"><i style="width:${pct}%"></i></div></div>
+      <div class="kpi"><div class="l">등원${pre ? ` <span style="color:var(--mute)">· 입학예정 ${pre}명 제외</span>` : ''}</div><div class="v">${came} <small>/ ${live.length}명</small></div><div class="bar"><i style="width:${pct}%"></i></div></div>
       <div class="kpi"><div class="l">결석</div><div class="v" style="color:var(--late)">${future ? '–' : live.length - came + '명'}</div></div>
       <div class="kpi opt"><div class="l">스케줄 있는 학생</div><div class="v" style="color:var(--schInk)">${sch}명</div></div>
       <div class="kpi opt"><div class="l">잔여석</div><div class="v" style="color:var(--sub)">${empty}석</div></div>`;
@@ -1350,7 +1368,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const num = o.num ? `<b style="display:block;font-size:12px">${i + 1}</b>` : '';
     return `<button type="button" class="${cls}" ${o.style ? `style="${o.style}"` : ''} data-id="${esc(r.id)}" data-i="${i}" ${fut ? 'disabled' : ''} aria-label="${esc(aria)}">${num}${label}${memo ? '<span class="memo-dot" aria-hidden="true"></span>' : ''}${sub}</button>`;
   }
-  function stHtml(r) { return r.empty ? '<span class="st empty">잔여석</span>' : r.left ? `<span class="st out" title="그날 ${esc(r.status || '재원중')} · 지금은 명렬에 없어요">퇴원</span>` : `<span class="st ${r.status === '퇴원예정' ? 'out' : ''}">${esc(r.status || '재원중')}</span>`; }
+  function stHtml(r) { return r.empty ? '<span class="st empty">잔여석</span>' : r.left ? `<span class="st out" title="그날 ${esc(r.status || '공란')} · 지금은 명렬에 없어요">퇴원</span>` : !r.status ? '<span class="st blank" title="명렬 시트에 구분이 비어 있어요">공란</span>' : `<span class="st ${r.status === '퇴원예정' ? 'out' : r.status === '입학예정' ? 'pre' : ''}">${esc(r.status)}</span>`; }
 
   function renderSheet() {
     const rows = visibleRows();
@@ -1378,7 +1396,7 @@ button.hm-n:hover{border-color:#C9CED6}
       const groups = [];
       rows.forEach(r => { const k = `${r.hall}-${r.row}`; let g = groups[groups.length - 1]; if (!g || g.k !== k) { g = { k, hall: r.hall, row: r.row, rows: [] }; groups.push(g); } g.rows.push(r); });
       area.innerHTML = `<div class="mlist">${groups.map(g => {
-        const absent = g.rows.filter(r => !r.empty && codeOf(r, day ? (curIdx >= 0 ? curIdx : 7) : P) === '3').length;
+        const absent = g.rows.filter(r => inRoll(r) && codeOf(r, day ? (curIdx >= 0 ? curIdx : 7) : P) === '3').length;
         return `<div><div class="mgrp-h"><span>${S.floor}-${g.hall}관 ${esc(g.row)}열</span><span style="font-weight:500">${absent ? '결석 ' + absent : '모두 등원'}</span></div><div class="mgrp-b">${g.rows.map(r => {
           if (r.empty) return `<div class="mrow empty"><div class="mtop"><span class="mseat">${esc(r.seat.replace(/^\d+-/, ''))}</span><span>잔여석</span></div></div>`;
           const todays = []; PT.forEach((p, i) => { const t = schedTitle(r, i); if (t) todays.push(`${i + 1}교시 ${t}`); });
@@ -1401,7 +1419,7 @@ button.hm-n:hover{border-color:#C9CED6}
   function absPeriod() { if (S.absP !== undefined && S.absP !== null) return S.absP; return isToday() ? currentPeriodIdx() : 7; }
   function absGroups() {
     const P = absPeriod(); const open = lastOpenIdx(); const t = $('absT').value; const allDay = $('absAllDay').checked;
-    const live = S.rows.filter(r => !r.empty && (!t || r.teacher === t));
+    const live = S.rows.filter(r => inRoll(r) && (!t || r.teacher === t));
     const absent = P > open ? [] : live.filter(r => codeOf(r, P) === '3' && (!allDay || [...Array(Math.min(open, 7) + 1).keys()].every(i => codeOf(r, i) === '3')));
     const g = { none: [], survey: [], move: [], sch: [] };
     absent.forEach(r => { const rs = reasonsOf(r, P); const k = rs.find(x => x.type === 'survey') ? 'survey' : rs.find(x => x.type === 'move') ? 'move' : rs.length ? 'sch' : 'none'; g[k].push({ r, rs }); });
@@ -1479,6 +1497,7 @@ button.hm-n:hover{border-color:#C9CED6}
       const e = ex[r.id];
       if (e && (e.rounds || []).includes(R)) why.push({ type: 'tch', text: `담임 제외${e.reason ? ' · ' + e.reason : ''} (${e.by || ''})`, ex: true });
       if (!out && r.status === '퇴원예정') why.push({ type: 'out', text: '퇴원예정' });
+      if (r.status === '입학예정') why.push({ type: 'out', text: '입학예정' });
       const before = sent.filter(x => x.round < R && (x.ids || []).includes(r.id)).map(x => x.round);
       const forced = !!(e && (e.add_rounds || []).includes(R));     // 담임이 직접 추가 → 자동 제외보다 우선
       const tch = why.some(w => w.ex);
@@ -1891,7 +1910,7 @@ button.hm-n:hover{border-color:#C9CED6}
     return { cat: 'absent', why: before ? '앞 교시엔 있었어요 (사유 없음)' : '사유 없음' };
   }
   function repCompute(P) {
-    const live = S.rows.filter(r => !r.empty);
+    const live = S.rows.filter(inRoll);
     const teachers = [...new Set(live.map(r => r.teacher || '(담임 없음)'))].sort((a, b) => a.localeCompare(b, 'ko'));
     const blank = () => Object.fromEntries(REP_COLS.map(([k]) => [k, []]));
     const rows = teachers.map(t => ({ t, n: 0, cats: blank() }));
@@ -3043,7 +3062,7 @@ button.hm-n:hover{border-color:#C9CED6}
   $('edCsv').onclick = () => {
     const rows = edRows(); const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const head = ['구분', '좌석', '담임', '이름', '학번', ...Array.from({ length: 20 }, (_, i) => `${i + 1}점`), '이번 달', '누적', '합계', '누적 내역', '요약'];
-    const body = rows.map(({ r, o }) => [r.status || '재원중', r.seat, r.teacher, r.name, r.id, ...Array.from({ length: 20 }, (_, i) => o.slots[i] || ''), o.mTotal, o.cTotal, o.total, o.cslots.join(', '), o.summary].map(q).join(','));
+    const body = rows.map(({ r, o }) => [r.status || '공란', r.seat, r.teacher, r.name, r.id, ...Array.from({ length: 20 }, (_, i) => o.slots[i] || ''), o.mTotal, o.cTotal, o.total, o.cslots.join(', '), o.summary].map(q).join(','));
     const url = URL.createObjectURL(new Blob(['﻿' + [head.map(q).join(','), ...body].join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = `${edTitle()}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
@@ -3737,7 +3756,7 @@ button.hm-n:hover{border-color:#C9CED6}
 
   // ---------- 등원 현황 ----------
   function renderStat() {
-    const live = S.rows.filter(r => !r.empty);
+    const live = S.rows.filter(inRoll);
     const teachers = [...new Set(live.map(r => r.teacher || '(담임 없음)'))].sort();
     const open = lastOpenIdx(); const cur = isToday() ? currentPeriodIdx() : -1;
     $('statNote').textContent = `${S.floor}층 · ${dayLabel(S.day)} · 재원 ${live.length}명`;
@@ -4463,7 +4482,7 @@ button.hm-n:hover{border-color:#C9CED6}
   function renderHome() {
     const H = S.hm, box = $('hmBody'); if (!box || !S.data) return;
     if (H.key !== S.day + '|' + S.floor) { loadHome(); return; }
-    const F = S.floor, open = lastOpenIdx(), P = open >= 7 ? 7 : open, live = S.rows.filter(r => !r.empty);
+    const F = S.floor, open = lastOpenIdx(), P = open >= 7 ? 7 : open, live = S.rows.filter(inRoll);
     const pLabel = P < 0 ? '아직 시작 전' : isToday() ? `지금 ${PT[P][0]}교시 (${PT[P][1]}~${PT[P][2]})` : S.day < S.today ? '하루 마감 기준' : '';
     const nm = ($('whoName').textContent || '').replace(/ 선생님$/, '');
     const out = [];
