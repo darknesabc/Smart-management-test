@@ -257,11 +257,12 @@ table.week td.today{background:#F8FAFF}
 .cat{display:flex;flex-direction:column;gap:4px;max-height:300px;overflow:auto}
 .cat .it{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 12px}
 .ttl{position:relative;flex:1 1 100%;min-width:160px;display:flex}
-.sugg{position:absolute;right:0;bottom:calc(100% + 6px);width:100%;z-index:6;max-height:260px!important;background:#fff;border:1px solid #C4C9D2;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px}
+.sugg{position:absolute;right:0;bottom:calc(100% + 6px);width:100%;z-index:6;max-height:min(340px,50vh)!important;background:#fff;border:1px solid #C4C9D2;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px}
 .cat .it button{flex-shrink:0;white-space:nowrap}
 .sugg .sh{font-size:12px;color:var(--sub);padding:0 4px 2px}
 .sugg .sh b{color:var(--ok)}
-.sugg .it.fit{border-color:var(--ok);background:#F5F8FF}
+.sugg>*{flex-shrink:0}
+.sugg .it.slot-ok{border-color:var(--ok);background:#F5F8FF}
 .cat .it .ti{font-weight:700}
 .cat .it .pt{font-size:12px;color:var(--sub)}
 .dropped{font-size:13px;color:var(--sub);margin-top:8px;display:flex;flex-direction:column;gap:6px}
@@ -295,7 +296,8 @@ table.week td.today{background:#F8FAFF}
 }
 @media (min-width:900px) and (min-height:800px){ .slot .chip[data-kind] small{display:block;margin-left:0} }
 .slot .its{display:flex;flex-direction:column;gap:3px}
-@media (max-width:899px){ .sch-wrap{grid-template-columns:minmax(0,1fr)} .pick{position:static;max-height:none} .pick-list{max-height:220px} }
+@media (max-width:899px){ .ttl{flex-wrap:wrap} .ttl input{width:100%} .sugg{position:static;margin-top:6px;max-height:300px!important;box-shadow:none}   /* 휴대폰: 위로 띄우면 머리줄에 가려서 입력칸 아래로 */
+  .sch-wrap{grid-template-columns:minmax(0,1fr)} .pick{position:static;max-height:none} .pick-list{max-height:220px} }
 
 .rtag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin:2px 4px 0 0;white-space:nowrap}
 .rtag.sch{background:var(--schSoft);color:var(--schInk)}
@@ -4324,15 +4326,16 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   function catRow(c, fit) {
     const fm = (d) => d ? d.slice(5).replace('-', '/') : '';
-    return `<div class="it ${fit ? 'fit' : ''}"><div><div class="ti">${esc(c.title)}</div><div class="pt">${esc(slotsText(c.slots))}${c.code ? ` · <span class="num">${esc(c.full || c.code)}</span>` : ''}${c.start || c.end ? ` · ${fm(c.start)}~${fm(c.end)}` : ''} · ${c.n}명 수강</div></div><button type="button" class="btn-dark" data-catadd="${(SCH.cat || []).indexOf(c)}">넣기</button></div>`;
+    return `<div class="it ${fit ? 'slot-ok' : ''}"><div><div class="ti">${esc(c.title)}</div><div class="pt">${esc(slotsText(c.slots))}${c.code ? ` · <span class="num">${esc(c.full || c.code)}</span>` : ''}${c.start || c.end ? ` · ${fm(c.start)}~${fm(c.end)}` : ''} · ${c.n}명 수강</div></div><button type="button" class="btn-dark" data-catadd="${(SCH.cat || []).indexOf(c)}">넣기</button></div>`;
   }
+  // ('-노출용' 은 수강생이 붙지 않는 안내용이라 뺌)
   // 적은 이름과 맞는 단과(이름이 비었으면 고른 칸 시간의 단과)를 보여 주고, 고르면 수강기호째 넣음 → 휴강 · 종강 · 인원보고(내부)가 맞게 됨
   function suggList() {
     const words = (SCH.title || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
     if (!SCH.cat || SCH.rep !== 'weekly') return [];
     const sl = selSlots(); if (words.length ? words.join('').length < 2 : !sl.length) return [];
     const fit = (c) => sl.length > 0 && sl.every(x => (c.slots || []).includes(x));
-    return SCH.cat.filter(c => { const t = `${c.title}|${c.code || ''}|${c.full || ''}`.replace(/\s+/g, '').toUpperCase(); return !(c.end && c.end < S.today) && words.every(w => t.includes(w)); })
+    return SCH.cat.filter(c => { const t = `${c.title}|${c.code || ''}|${c.full || ''}`.replace(/\s+/g, '').toUpperCase(); return !(c.end && c.end < S.today) && !/-\s*노출용\s*$/.test(c.full || c.code || '') && words.every(w => t.includes(w)); })
       .map(c => ({ c, fit: fit(c) })).filter(x => words.length || x.fit).sort((a, b) => b.fit - a.fit);
   }
   function showSugg(byTime) {      // byTime: 이름 없이 [이 시간 단과 보기]를 눌렀을 때
