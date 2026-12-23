@@ -47,7 +47,9 @@ nav.subtabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
 nav.subtabs button.hidden{display:none}
 .datebox{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px}
 .icon-btn{width:40px;height:40px;border-radius:10px;border:1px solid #D5D9E0;background:#fff;display:inline-flex;align-items:center;justify-content:center}
-.datebox .d{font-weight:700;min-width:118px;text-align:center}
+.datebox .d{font-weight:700;min-width:118px;text-align:center;line-height:1.25}
+.datebox .d span,.datebox .d small{display:block}
+.datebox .d small{font-size:11px;font-weight:500;color:var(--sub);white-space:nowrap}
 .today-btn{height:40px;padding:0 12px;border-radius:10px;border:1px solid #D5D9E0;background:#fff;font-weight:700;color:var(--ok)}
 .who{color:var(--sub);font-size:13px;display:flex;align-items:center;gap:8px}
 .link-btn{border:0;background:none;color:var(--sub);text-decoration:underline;min-height:40px}
@@ -643,7 +645,7 @@ button.hm-n:hover{border-color:#C9CED6}
       </nav>
       <div class="datebox">
         <button type="button" class="icon-btn" id="prevDay" aria-label="전날">‹</button>
-        <span class="d" id="dayText"></span>
+        <span class="d"><span id="dayText"></span><small id="lastChk" class="num" title="서버에서 출결을 마지막으로 확인한 시각이에요. 2분 동안 안 쓰면 10분마다 확인하고, 마우스를 움직이거나 화면을 누르면 바로 다시 확인해요."></small></span>
         <button type="button" class="icon-btn" id="nextDay" aria-label="다음날">›</button>
         <button type="button" class="today-btn hidden" id="todayBtn">오늘</button>
         <span class="who"><span class="nm" id="whoName"></span><span class="tch-b hidden" id="whoJob" style="margin:0"></span><button type="button" class="link-btn" id="pwBtn">비밀번호</button><button type="button" class="link-btn" id="logoutBtn">로그아웃</button></span>
@@ -1184,7 +1186,7 @@ button.hm-n:hover{border-color:#C9CED6}
   }
 
   // ---------- 실시간: 태블릿에서 저장하면 바로 알림 ----------
-  //  끊겨도 괜찮게 1분 자동 확인(poll)은 그대로 둠
+  //  끊겨도 괜찮게 1분 자동 확인(poll)은 그대로 둠. 안 쓰는 중(isRest)에는 알림이 와도 받지 않음
   let rtCh = null, rtT = null;
   function subscribeRT() {
     if (!db.channel) return;
@@ -1200,6 +1202,7 @@ button.hm-n:hover{border-color:#C9CED6}
     clearTimeout(rtT);
     rtT = setTimeout(async () => {
       if (!S.data || S.day !== S.today) return;
+      if (isRest()) return;          // 안 쓰는 중이면 받지 않음 → 10분마다 확인 · 다시 쓸 때 한꺼번에 받아요
       await loadExtras();
       if (S.tab === 'kio') loadKio();
       if ($('detail').classList.contains('hidden')) render();
@@ -1230,7 +1233,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (S.tab === 'left') loadLeft(true);
       if (S.tab === 'close') loadClose();
       if (S.tab === 'staff') loadStaff();
-      setNet(false);
+      setNet(false); okMark();
       render();
     } catch (e) {
       if (isNetErr(e)) { setNet(true); }
@@ -1334,6 +1337,7 @@ button.hm-n:hover{border-color:#C9CED6}
 
   // ---------- 저장 (실패 시 대기열) ----------
   const queue = [];
+  S.mine = {};      // 이 창에서 내가 찍은 칸 → 코드. 그 뒤 다른 선생님이 바꾸면 값이 달라져서 '내가 찍은 칸'이 아니게 됨 (새로고침하면 비워짐)
   function saveKey(id, day, i) { return `${id}|${day}|${i}`; }
   async function sendAtt(job) {
     const { data, error } = await db.rpc('work_set_att', { p_student_id: job.id, p_day: job.day, p_period: job.i + 1, p_code: job.code });
@@ -1346,7 +1350,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const prev = a.codes[i];
     if (prev === code) return;
     a.codes = setChar(a.codes, i, code);
-    S.pending[key] = code;
+    S.pending[key] = code; S.mine[key] = code;
     render();
     if (!opts.silent) {
       const label = code === '1' ? '출석' : code === '2' ? '지각' : '결석';
@@ -1365,7 +1369,12 @@ button.hm-n:hover{border-color:#C9CED6}
       }
     }
   }
-  async function flushQueue() {
+  let flushing = false;
+  async function flushQueue() {      // 한 번에 하나만 (동시에 돌면 아직 안 보낸 칸이 대기열에서 빠질 수 있음)
+    if (flushing) return; flushing = true;
+    try { await flushQueueRun(); } finally { flushing = false; }
+  }
+  async function flushQueueRun() {
     while (queue.length) {
       const job = queue[0];
       try { await sendAtt(job); queue.shift(); const k = saveKey(job.id, job.day, job.i); if (S.pending[k] === job.code) delete S.pending[k]; }
@@ -4251,12 +4260,15 @@ button.hm-n:hover{border-color:#C9CED6}
       const from = +$('sFrom').value, to = +$('sTo').value, title = $('sTitle').value.trim(), weekly = $('sWeekly').checked;
       if (!title) { $('sTitle').focus(); return toast('스케줄 이름을 적어 주세요.', { err: true }); }
       if (to < from) return toast('끝 교시가 시작 교시보다 앞이에요.', { err: true });
-      const wd = new Date(S.day + 'T00:00:00Z').getUTCDay() || 7;
+      const day = S.day, wd = new Date(day + 'T00:00:00Z').getUTCDay() || 7, ab = ev.target.closest('[data-sadd]'), sl = [];
+      for (let p = from; p <= to; p++) sl.push(wd * 10 + p);
+      if (ab.disabled) return; ab.disabled = true;           // 저장하는 동안 또 눌러 두 번 들어가지 않게
       try {
-        const { error } = await db.rpc('work_add_sched', { p_student_id: r.id, p_title: title, p_period_from: from, p_period_to: to, p_day: weekly ? null : S.day, p_weekday: weekly ? wd : null });
+        if (!await schDupOk(r.id, r.name, title, sl, mondayOf(day), !weekly)) { ab.disabled = false; toast('넣지 않았어요. 같은 스케줄이 이미 있어요.'); return load(); }
+        const { error } = await db.rpc('work_add_sched', { p_student_id: r.id, p_title: title, p_period_from: from, p_period_to: to, p_day: weekly ? null : day, p_weekday: weekly ? wd : null });
         if (error) throw error;
         toast('스케줄을 추가했어요.'); await load(); renderDetail();
-      } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '추가하지 못했어요.'), { err: true }); }
+      } catch (e) { ab.disabled = false; toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '추가하지 못했어요.'), { err: true }); }
       return;
     }
     const drop = ev.target.closest('[data-drop]');
@@ -4501,6 +4513,27 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   $('schQ').oninput = renderSchPick; $('schT').onchange = renderSchPick;
   $('schList').onclick = (ev) => { const b = ev.target.closest('[data-sid]'); if (!b) return; SCH.id = b.dataset.sid; SCH.sel.clear(); if (SCH.rep === 'lecture') SCH.rep = 'weekly'; SCH.week = SCH.week || mondayOf(S.today); renderSchPick(); loadWeek(); };
+  // 같은 스케줄이 이미 있는지: 넣기 직전에 서버의 지금 스케줄을 다시 받아서 봄 (다른 선생님이 방금 넣은 것도 잡게). 이름은 띄어쓰기 · 대소문자 무시
+  //  slots = 요일*10+교시, week = 그 주 월요일, once = 이 날짜만. 그래도 넣으려면 true
+  async function schDupOk(id, name, title, slots, week, once) {
+    const norm = (t) => String(t || '').replace(/\s+/g, '').toUpperCase(), nt = norm(title), now = mondayOf(S.today);
+    if (!once && week < now) week = now;                    // 매주 스케줄은 지금 살아 있는 것과 비교
+    const { data, error } = await db.rpc('work_student_week', { p_student_id: id, p_week_start: week });
+    if (error) throw error;
+    const kinds = new Set(), hit = slots.filter(sl => {
+      const wd = Math.floor(sl / 10), per = sl % 10, day = addDays(week, wd - 1), same = (x) => x.period === per && norm(x.title) === nt; let on = false;
+      (data.regular || []).forEach(x => {
+        if (x.weekday !== wd || !same(x)) return;
+        const lec = x.source === 'lecture', ref = once ? day : S.today;
+        if ((x.valid_to && x.valid_to < ref) || (lec && x.c_end && x.c_end < ref)) return;
+        if (once && (x.valid_from > day || (lec && ((x.c_start && day < x.c_start) || (x.off || []).includes(day))))) return;
+        on = true; kinds.add(lec ? '단과' : '매주');
+      });
+      (data.once || []).forEach(x => { if (x.day === day && same(x) && (once || day >= S.today)) { on = true; kinds.add('하루만'); } });
+      return on;
+    });
+    return !hit.length || confirm(`${name} 학생에게 같은 스케줄이 이미 있어요.\n${title} · ${slotsText(hit)} (${[...kinds].join(' · ')})\n\n그래도 넣을까요?`);
+  }
   async function loadWeek() {
     if (!SCH.id) return;
     $('schMain').setAttribute('aria-busy', 'true');
@@ -4677,27 +4710,32 @@ button.hm-n:hover{border-color:#C9CED6}
       const title = ($('aTitle').value || '').trim(); const rep = $('aRep').value; const sl = selSlots();
       if (!title) { $('aTitle').focus(); return toast('스케줄 이름을 적거나 골라 주세요.', { err: true }); }
       if (!sl.length) return toast('표에서 칸을 골라 주세요.', { err: true });
+      const ab = ev.target.closest('[data-doadd]'), sid = SCH.id, week = SCH.week;      // 확인하는 사이 다른 학생 · 다른 주를 눌러도 처음 고른 대로
+      if (ab.disabled) return; ab.disabled = true;           // 저장하는 동안 또 눌러 두 번 들어가지 않게
       try {
+        if (rep !== 'lecture' && !await schDupOk(sid, (S.rows.find(x => x.id === sid) || {}).name || sid, title, sl, week, rep === 'once')) {
+          ab.disabled = false; toast('넣지 않았어요. 같은 스케줄이 이미 있어요.'); if (SCH.id === sid) await loadWeek(); return;
+        }
         if (rep === 'lecture') {
-          const { error } = await db.rpc('work_add_lecture', { p_student_id: SCH.id, p_title: title, p_slots: sl }); if (error) throw error;
+          const { error } = await db.rpc('work_add_lecture', { p_student_id: sid, p_title: title, p_slots: sl }); if (error) throw error;
         } else {
           const byDay = {}; sl.forEach(x => { (byDay[Math.floor(x / 10)] ||= []).push(x % 10); });
           for (const [d, ps] of Object.entries(byDay)) {
-            const day = addDays(SCH.week, +d - 1);
+            const day = addDays(week, +d - 1);
             if (rep === 'once' && day < SCH.data.today) throw new Error('지난 날짜에는 "이 날짜만" 스케줄을 넣을 수 없어요.');
             let a = ps[0], b = ps[0];
             for (let i = 1; i <= ps.length; i++) {
               if (ps[i] === b + 1) { b = ps[i]; continue; }
-              const { error } = await db.rpc('work_add_sched', { p_student_id: SCH.id, p_title: title, p_period_from: a, p_period_to: b, p_day: rep === 'once' ? day : null, p_weekday: rep === 'once' ? null : +d });
+              const { error } = await db.rpc('work_add_sched', { p_student_id: sid, p_title: title, p_period_from: a, p_period_to: b, p_day: rep === 'once' ? day : null, p_weekday: rep === 'once' ? null : +d });
               if (error) throw error;
               a = b = ps[i];
             }
           }
         }
-        const past = rep !== 'once' && sl.some(x => addDays(SCH.week, Math.floor(x / 10) - 1) < SCH.data.today);
+        const past = rep !== 'once' && sl.some(x => addDays(week, Math.floor(x / 10) - 1) < SCH.data.today);
         SCH.title = ''; if (SCH.rep === 'lecture') SCH.rep = 'weekly';
         await afterSchChange(`${title} · ${slotsText(sl)}에 넣었어요.` + (past ? ' 이번 주에 이미 지난 요일은 다음 주부터 보여요.' : ''));
-      } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '추가하지 못했어요.'), { err: true }); }
+      } catch (e) { ab.disabled = false; toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '추가하지 못했어요.'), { err: true }); }
       return;
     }
     const ca = ev.target.closest('[data-catadd]');
@@ -5074,6 +5112,8 @@ button.hm-n:hover{border-color:#C9CED6}
     const c = ev.target.closest('button.cell'); if (!c || c.disabled) return;
     const r = S.rows.find(x => x.id === c.dataset.id); if (!r) return;
     const i = +c.dataset.i; const cur = codeOf(r, i);
+    // 내가 찍지 않은 출석 · 지각 칸을 결석으로 되돌릴 때만 한 번 물어봐요 (두 선생님이 같은 학생을 잇달아 눌러 결석이 되는 것 막기)
+    if (cur !== '3' && S.mine[saveKey(r.id, S.day, i)] !== cur && !confirm(`${r.seat} ${r.name} · ${i + 1}교시\n이미 ${cur === '2' ? '지각으' : '출석으'}로 체크된 학생이에요. 결석으로 바꿀까요?`)) return;
     setAtt(r, i, cur === '3' ? String(S.mode) : '3');
   });
   // 길게 누르기 / 오른쪽 클릭 → 상세
@@ -5155,18 +5195,21 @@ button.hm-n:hover{border-color:#C9CED6}
         '맨 위에서 **층**과 **날짜**를 확인해요.',
         '[하루 전체]나 [교시별]을 고르고, 관을 골라요.',
         '"누르면"에서 [출석]이나 [지각]을 고르고 학생 칸을 눌러요.',
-        '잘못 눌렀으면 한 번 더 누르세요. 결석으로 돌아가요. 아래 알림의 [되돌리기]를 눌러도 돼요.',
+        '잘못 눌렀으면 한 번 더 누르세요. 결석으로 돌아가요. 아래 알림의 [되돌리기]를 눌러도 돼요. **다른 선생님이 찍은 칸**이면 결석으로 바꿀지 한 번 물어봐요.',
         '메모를 남기거나 스케줄을 넣을 때는 **학생 이름**을 눌러요. 단과도 여기서 찾아 넣을 수 있어요.',
       ],
       faq: [
         ['1교시 결석인데 뒤 교시에 출석하면 몇 점이에요?', '**지각 1점**이에요. 이름 옆에 "지각으로 계산됨"이 붙어요. 1교시에 이동 · 설문 · 스케줄이 있거나, 1교시를 담임 제외했거나, 첫 등원일이면 점수가 없어요. 그 층에서 1교시를 아무도 안 찍은 날도 계산하지 않아요.'],
         ['1교시는 출석인데 중간에 결석한 교시가 있으면요?', '그것만으로는 지각 점수가 없어요. 다만 4 · 7교시 결석으로 **미등원 문자**가 나가면 문자 횟수로 점수가 생겨요. (1번 1점 · 2번 5점 · 3번 7점)'],
         ['여러 교시를 지각으로 찍으면 점수가 쌓여요?', '아니요. 지각은 **하루에 한 번 1점**이에요. 같은 날 미등원 문자 점수도 있으면 가장 큰 것 하나만 들어가요.'],
+        ['"결석으로 바꿀까요?"는 왜 나와요?', '**다른 선생님이 이미 출석 · 지각으로 찍은 칸**을 눌렀을 때 나와요. 학생이 와 있으면 [취소]를 누르세요. 내가 방금 찍은 칸은 묻지 않아요. 다만 페이지를 새로고침한 뒤에는 내가 찍은 칸도 한 번 물어봐요.'],
+        ['다른 선생님이 찍은 출결은 언제 보여요?', '**20초마다** 자동으로 바뀌어요. 2분 동안 안 쓰면 10분마다로 늦춰지고, 마우스를 움직이거나 화면을 누르면 바로 최신이 돼요. 날짜 아래 **"마지막 확인"** 시각을 보면 돼요.'],
+        ['휴대폰에서 눌렀는데 "화면을 깨웠어요"만 나와요.', '2분 넘게 안 쓴 화면은 **첫 번째 누름**으로 최신 내용을 불러오기만 해요. 바뀐 내용을 확인하고 다시 눌러 주세요.'],
         ['출석을 지각으로 바꾸려면요?', '"누르면"을 [지각]으로 바꾸고 칸을 두 번 눌러요. (출석 → 결석 → 지각) 이름을 눌러 교시를 고른 뒤 [지각]을 눌러도 돼요.'],
         ['신입생이 첫날 늦게 왔어요.', '**출석**으로 찍어 주세요. 첫 등원일은 오기 전 시간이 점수에 안 들어가요. 지각으로 찍으면 1점이 들어가요.'],
         ['보라색 점선 칸은 뭐예요?', '그 교시에 **스케줄**(단과 · 과외 · 병원 등)이 있다는 표시예요. 스케줄은 학생 이름을 누르거나 [스케줄 관리] 탭에서 넣어요.'],
         ['이름을 눌러서 단과도 넣을 수 있어요?', '네. 교시를 고르고 스케줄 이름에 **강사나 과목**을 두 글자 이상 적으면 단과 목록이 떠요. [넣기]를 누르면 요일 · 교시가 목록대로 들어가고 휴강 · 종강도 반영돼요. "매주 반복"은 체크하지 않아도 돼요. **개강 전이거나 다른 요일 수업이면** 그날 스케줄에는 안 보여요.'],
-        ['병원 · 과외는 어떻게 넣어요?', '이름을 적고 [추가]를 눌러요. **그날 하루만** 들어가요. 매주 하려면 "매주 반복"을 체크해요. 여러 요일을 한 번에 넣을 때는 [스케줄 관리] 탭이 편해요.'],
+        ['병원 · 과외는 어떻게 넣어요?', '이름을 적고 [추가]를 눌러요. **그날 하루만** 들어가요. 매주 하려면 "매주 반복"을 체크해요. 같은 스케줄이 이미 있으면 그래도 넣을지 물어봐요. 여러 요일을 한 번에 넣을 때는 [스케줄 관리] 탭이 편해요.'],
         ['입학예정 학생도 결석으로 세나요?', '아니요. 표에는 보이지만 등원 · 결석 숫자에서는 빠져요.'],
         ['인터넷이 끊기면 어떻게 돼요?', '찍은 내용은 이 창에 잠시 두었다가 연결되면 저장해요. 위에 노란 띠가 있으면 **창을 닫지 마세요.**'],
         ['누가 출결을 바꿨는지 볼 수 있어요?', '이름을 누르고 맨 아래 [변경 기록]을 보세요. 지난 날짜 출결을 바꾼 것만 남아요. 관리자만 볼 수 있어요.', 'admin'],
@@ -5177,7 +5220,7 @@ button.hm-n:hover{border-color:#C9CED6}
         { at: ['#rangeDay', '#rangePeriod'], t: '보기 범위', d: '[하루 전체]는 1~8교시를 한 번에, [교시별]은 한 교시만 크게 보여 줘요.' },
         { at: '#halls', t: '관 고르기', d: '한 관만 골라 볼 수 있어요. 위의 등원 · 결석 숫자도 그 관 기준으로 바뀌어요.' },
         { at: ['#modeOk', '#modeLate'], t: '누르면 들어갈 상태', d: '칸을 눌렀을 때 출석이 들어갈지 지각이 들어갈지 정해요. **찍기 전에 꼭 확인하세요.**' },
-        { at: '#sheetArea button.cell:not(:disabled)', t: '출결 칸', d: '한 번 누르면 출석(또는 지각), 다시 누르면 결석이에요. 바로 저장돼요.' },
+        { at: '#sheetArea button.cell:not(:disabled)', t: '출결 칸', d: '한 번 누르면 출석(또는 지각), 다시 누르면 결석이에요. 바로 저장돼요. 다른 선생님이 찍은 칸은 결석으로 바꾸기 전에 물어봐요.' },
         { at: '#sheetArea .name-btn', t: '학생 이름', d: '이름을 누르면 창이 열려요. 교시별 **메모**와 **스케줄**을 넣을 수 있어요. 단과는 강사 이름을 적으면 목록이 떠요.' },
         { at: '#onlyAbsentText', t: '결석만 보기', d: '체크하면 결석이 있는 학생만 남아요.' },
         { at: '[data-wk="att"]', t: '주간 엑셀', d: '월~일 한 주 출석부를 엑셀로 받아요. 학생 이름이 들어가니 업무용으로만 써 주세요.' },
@@ -5226,6 +5269,7 @@ button.hm-n:hover{border-color:#C9CED6}
       faq: [
         ['매주 반복 · 이 날짜만 · 단과는 뭐가 달라요?', '**매주 반복**은 뺄 때까지 매주 같은 요일에 나와요. (과외 · 학원) **이 날짜만**은 고른 그날 하루만이에요. (병원 · 상담) **단과**는 이름을 적으면 뜨는 목록에서 넣는 거예요. 요일 · 교시가 자동으로 들어가고 휴강 · 종강도 반영돼요.'],
         ['단과인데 목록에서 안 고르고 이름만 적으면요?', '그냥 매주 반복 스케줄이 돼요. 휴강 · 종강이 반영되지 않고 인원보고에서 외부 수업으로 셀 수 있어요. **목록에서 [넣기]** 로 넣어 주세요.'],
+        ['"같은 스케줄이 이미 있어요"가 나와요.', '그 학생의 같은 요일(날짜) · 교시에 **같은 이름**이 이미 있어요. 다른 선생님이 먼저 넣었을 수 있으니 [취소]를 누르고 표를 확인해 주세요. 이름이 조금이라도 다르면(예: 수학과외 · 수학 과외 선생님) 묻지 않아요.'],
         ['학생이 단과에 등록하면 자동으로 들어와요?', '아니요. [단과 관리] 탭에서 **수강생 엑셀**을 올려야 들어와요. 급하면 여기서 먼저 넣어도 돼요.'],
         ['뺀 단과가 다시 나왔어요.', '새로 올린 수강생 엑셀에 그 단과가 있으면 다시 들어와요. 학원 시스템에서 수강 취소가 됐는지 확인해 주세요.'],
         ['오늘만 휴강이에요.', '표에서 그날 단과를 누르고 [휴강]을 눌러요. **그 반 학생 모두**에게 적용돼요.'],
@@ -5255,7 +5299,7 @@ button.hm-n:hover{border-color:#C9CED6}
         ['아침에 결석이 너무 많게 나와요.', '아직 **안 찍은 학생도 결석**으로 세기 때문이에요. 출결을 찍으면 줄어들어요.'],
         ['집중 관리 학생은 어떤 기준이에요?', '**교육점수 10점 이상**, **오늘 취침 3회 이상**, **이번 달 지각 5회 이상** 중 하나라도 해당하면 나와요. 8명까지 보이고 나머지는 "외 몇 명"으로 나와요.'],
         ['다른 층은 어떻게 봐요?', '맨 위 **층**을 바꾸면 돼요. 이 기기에서는 다음에도 그 층으로 열려요.'],
-        ['숫자가 바로 안 바뀌어요.', '출결은 20초, 나머지는 1분, 교육점수는 5분마다 새로 불러와요.'],
+        ['숫자가 바로 안 바뀌어요.', '출결은 20초, 나머지는 1분, 교육점수는 5분마다 새로 불러와요. **2분 동안 안 쓰면** 10분마다로 늦춰져요. 마우스를 움직이거나 화면을 누르면 바로 최신이 돼요. (교육점수는 그대로 5분마다) 날짜 아래에 **마지막 확인** 시각이 있어요.'],
         ['다른 선생님 화면에 있는 카드가 저는 없어요.', '쓸 수 있는 탭이 선생님마다 달라서 그래요. 꺼져 있는 탭의 카드는 나오지 않아요.'],
         ['업무일지가 "명단에 없음"으로 나와요.', '업무일지 명단에 아직 안 들어가 있어요. 관리자에게 추가를 부탁해 주세요.'],
       ],
@@ -6909,11 +6953,16 @@ button.hm-n:hover{border-color:#C9CED6}
   renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderSrv = keepScroll(renderSrv); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty); renderPlan = keepScroll(renderPlan); renderHome = keepScroll(renderHome);
   wideMQ.addEventListener('change', render);
 
-  // 20초마다 '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
+  // 20초마다(2분 동안 안 쓰면 10분마다) '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
   //  전체 명단은 10분마다 한 번만 새로 받음
+  const fullDue = () => Date.now() - (S.fullAt || 0) > (isRest() ? 9 : 10) * 60e3;      // 쉬는 중에는 10분 확인 때마다 전체를 받게 조금 짧게
+  function okMark() {      // 날짜 아래 '마지막 확인 9:20'
+    S.okAt = Date.now(); const m = kstMinutes();
+    $('lastChk').textContent = `마지막 확인 ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+  }
   async function poll() {
     if (!S.data || S.loading || S.polling) return;
-    if (Date.now() - (S.fullAt || 0) > 10 * 60e3) return load();
+    if (fullDue()) return load();
     S.polling = true;
     try {
       const since = new Date(Date.parse(S.since) - 5000).toISOString();
@@ -6928,7 +6977,7 @@ button.hm-n:hover{border-color:#C9CED6}
         Object.entries(S.pending).forEach(([key, v]) => { const [sid, day, i] = key.split('|'); if (sid === a.student_id && day === S.day) codes = setChar(codes, +i, v); });
         if (!cur || cur.codes !== codes || JSON.stringify(cur.memos) !== JSON.stringify(a.memos || {})) { S.att[a.student_id] = { codes, memos: a.memos || {} }; changed = true; }
       });
-      setNet(false);
+      setNet(false); okMark();
       if (Date.now() - (S.extrasAt || 0) > 60e3) { await loadExtras(); changed = true; }
       if (changed && $('detail').classList.contains('hidden')) render();
       // 날짜가 바뀌었는지 (새벽) 확인
@@ -6937,23 +6986,61 @@ button.hm-n:hover{border-color:#C9CED6}
     } catch (e) { if (isNetErr(e)) setNet(true); }
     finally { S.polling = false; }
   }
+  // 지금 탭에 맞는 자동 확인. all = 시간과 상관없이 지금 바로 (쉬다가 돌아왔을 때)
+  function autoTick(all) {
+    if (all) { S.extrasAt = 0; S.rep.at = 0; S.repAll.at = 0; }      // 이동 · 설문 · 인원보고는 다시 그릴 때 새로 받음 (퇴원생은 전체를 받을 때만)
+    const due = (at, ms) => all || Date.now() - (at || 0) > ms;
+    if (!(fullDue() && !S.loading)) {      // 이번에 전체를 받으면(load) 아래 탭은 거기서 같이 받음 → 두 번 받지 않게
+      if (S.tab === 'kio' && due(S.kioAt, 30e3)) loadKio();                                                      // 태블릿 기록
+      if (S.tab === 'srv' && due(S.sv.at, 60e3)) loadSrv(true);                                                  // 설문
+      if (S.tab === 'abs' && S.absMode === 'sms' && due(S.smsAt, 60e3)) loadSms();                               // 문자 명단: 담임 제외 · 발송 기록
+      if (S.tab === 'edu' && due(S.ed.at, 60e3)) loadEdu();                                                      // 교육점수
+      if (S.tab === 'sleep' && !S.sl.busy && due(S.sl.at, 20e3)) loadSleep();                                    // 순찰: 다른 선생님 기록
+      if (S.tab === 'exam' && S.ex.id && !S.ex.busy && due(S.ex.at, 15e3)) loadExamSheet();                      // 모의고사: 다른 선생님 체크
+    }
+    if (S.tab === 'close' && due(S.cl.syncAt, 60e3)) pollCloseSync();                                            // 마감보고: 다른 선생님 명렬 갱신 확인
+    if (S.tab === 'diary' && due(S.dy.at, 60e3)) loadDiary(true);                                                // 업무일지: 다른 선생님 작성
+    if (S.tab === 'home' && due(S.hm.at, 60e3)) loadHome(true);                                                  // 홈
+    if (S.tab === 'plan' && $('smsDlg').classList.contains('hidden') && due(S.pl.at, 60e3)) loadPlan(true);      // 일정: 창이 닫혀 있을 때
+    if (S.tab === 'duty' && !S.du.edit && due(S.du.at, 60e3)) loadDuty(true);                                    // 근무표: 고치는 중이 아니면
+    poll();
+  }
+  // 안 쓸 때 쉬기 (전송량 절약): 2분 동안 마우스 · 누르기 · 글쓰기가 없으면 10분마다만 확인. 다시 쓰면 바로 최신으로
+  const REST_AFTER = 2 * 60e3, REST_GAP = 10 * 60e3;
+  const RS = { act: Date.now(), tick: 0, xy: '', eat: false };
+  function isRest() { return Date.now() - RS.act >= REST_AFTER; }
+  function used() {
+    const was = isRest(); RS.act = Date.now();
+    if (!was || !S.data) return;
+    RS.tick = Date.now(); if (queue.length) flushQueue();
+    autoTick(true);
+  }
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
-    if (queue.length) flushQueue();
-    if (S.tab === 'kio' && Date.now() - (S.kioAt || 0) > 30e3) loadKio();
-    if (S.tab === 'srv' && Date.now() - (S.sv.at || 0) > 60e3) loadSrv(true);   // 설문: 1분마다   // 태블릿 기록: 30초마다 새로
-    if (S.tab === 'abs' && S.absMode === 'sms' && Date.now() - (S.smsAt || 0) > 60e3) loadSms();
-    if (S.tab === 'edu' && Date.now() - (S.ed.at || 0) > 60e3) loadEdu();   // 교육점수: 1분마다
-    if (S.tab === 'close' && Date.now() - (S.cl.syncAt || 0) > 60e3) pollCloseSync();
-    if (S.tab === 'diary' && Date.now() - (S.dy.at || 0) > 60e3) loadDiary(true);
-    if (S.tab === 'home' && Date.now() - (S.hm.at || 0) > 60e3) loadHome(true);   // 홈: 1분마다
-    if (S.tab === 'plan' && $('smsDlg').classList.contains('hidden') && Date.now() - (S.pl.at || 0) > 60e3) loadPlan(true);   // 일정: 창이 닫혀 있을 때 1분마다
-    if (S.tab === 'duty' && !S.du.edit && Date.now() - (S.du.at || 0) > 60e3) loadDuty(true);   // 근무표: 고치는 중이 아니면 1분마다   // 업무일지: 다른 선생님 작성 1분마다   // 마감보고: 다른 선생님 명렬 갱신 확인
-    if (S.tab === 'sleep' && !S.sl.busy && Date.now() - (S.sl.at || 0) > 20e3) loadSleep();   // 순찰: 다른 선생님 기록 20초마다
-    if (S.tab === 'exam' && S.ex.id && !S.ex.busy && Date.now() - (S.ex.at || 0) > 15e3) loadExamSheet();   // 모의고사: 다른 선생님 체크 15초마다   // 문자 명단: 담임 제외 · 발송 기록 1분마다
-    poll();
+    if (queue.length) flushQueue();          // 저장 대기 출결은 쉬는 중에도 계속 보냄
+    if (isRest() && Date.now() - RS.tick < ((S.okAt || 0) >= RS.tick ? REST_GAP - 5e3 : 60e3)) return;      // 지난번에 못 받았으면 1분 뒤 다시
+    RS.tick = Date.now(); autoTick();
   }, 20000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.data) { S.extrasAt = 0; poll(); } });
+  // 마우스: 정말 움직였을 때만 (가만히 있어도 화면이 다시 그려지면 pointermove 가 와서 자리를 비교, 맨 처음 것은 자리만 기억)
+  window.addEventListener('pointermove', (ev) => { const xy = ev.screenX + ',' + ev.screenY; if (xy === RS.xy) return; const first = !RS.xy; RS.xy = xy; if (!first) used(); }, { capture: true, passive: true });
+  ['wheel', 'keydown', 'input'].forEach(n => window.addEventListener(n, (ev) => { if (!ev.isTrusted) return; RS.eat = false; used(); }, { capture: true, passive: true }));
+  // 휴대폰 · 태블릿: 쉬는 중의 첫 누름은 화면을 깨우는 데만 (예전 내용을 보고 누른 것이 저장되지 않게). 밀어서 넘기기는 그대로
+  window.addEventListener('pointerdown', (ev) => {
+    RS.eat = ev.pointerType !== 'mouse' && isRest() && !!S.data;
+    used();
+    if (RS.eat) ev.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('pointercancel', () => { RS.eat = false; }, true);
+  ['mousedown', 'click', 'contextmenu'].forEach(n => window.addEventListener(n, (ev) => {
+    if (!RS.eat || !ev.isTrusted) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    if (n === 'click') { RS.eat = false; toast('화면을 깨웠어요. 최신 내용을 확인하고 다시 눌러 주세요.'); }
+  }, true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !S.data) return;
+    if (isRest()) return used();
+    RS.act = Date.now(); S.extrasAt = 0; poll();
+  });
 
   boot();
 })();
