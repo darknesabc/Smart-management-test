@@ -3275,7 +3275,7 @@ button.hm-n:hover{border-color:#C9CED6}
     return { start, count: list.length, replaced: last - start + 1, skipped: [...skipped] };
   }
 
-  // 26인원 시트 '수기 입력' 칸과 같은 계산 (AA4:AL4 · AA7:AH7 수식과 동일)
+  // OO인원 시트(26인원 · 27인원 …) '수기 입력' 칸과 같은 계산 (AA4:AL4 · AA7:AH7 수식과 동일)
   //  인원: 명렬표에서 입학예정 · 잔여석을 뺀 학생 · 신규/퇴원/강제: 그날 신규 · 퇴원 (퇴원은 강제 제외, 강제는 따로)
   const isForcedLeave = (x) => /강제/.test(x.lreason || '');
   const isNsu = (x) => (x.grade || '') === 'N수', isHigh = (x) => /고/.test(x.grade || '');
@@ -3289,9 +3289,18 @@ button.hm-n:hover{border-color:#C9CED6}
       R: by(x => x.gender === '남'), S: by(x => x.gender === '여'),
       T: D.new.filter(isHigh).length, U: D.new.filter(isNsu).length, V: lv.filter(isHigh).length, W: lv.filter(isNsu).length, X: fc.filter(isHigh).length, Y: fc.filter(isNsu).length };
   }
+  // 값 이름(count26) → 인원 시트 3행 칸 이름. 해마다 칸 위치가 달라도 이름으로 찾아 넣음 (없는 칸은 건너뜀)
+  const YS_COLS = { D: '전교1등', E: 'HS', F: '서/의치대', G: '연고대', H: '블루', I: '그린', J: '썸머스쿨', K: '[별관]썸머스쿨', M: 'N수', N: '고3', O: '고2', P: '고1', R: '남', S: '여',
+    T: '신규_재', U: '신규_N', V: '퇴원_재', W: '퇴원_N', X: '강제_재', Y: '강제_N' };
+  function yearCols(P, sst) {
+    const at = {}, map = {};
+    for (let i = 4; i <= 30; i++) { const c = xlLetter(i), h = String(xlGet(P, c + '3', sst)).replace(/\s/g, ''); if (h && !at[h]) at[h] = c; }
+    Object.entries(YS_COLS).forEach(([k, h]) => { if (at[h]) map[k] = at[h]; });
+    return map;
+  }
   // 다른 시트 수식의 '26인원'!$B$8:$C$328 같은 범위 끝을 늘림 (새 날짜 줄을 붙였을 때)
-  function bump26(xml, oldLast, newLast) {
-    return xml.replace(/((?:'|&apos;)26인원(?:'|&apos;)!\$?[A-Z]+\$?)(\d+)(:\$?[A-Z]+\$?)(\d+)/g, (m, a, r1, b, r2) => (+r2 >= oldLast && +r2 < newLast && +r1 <= oldLast) ? `${a}${r1}${b}${newLast + (+r2 - oldLast)}` : m);
+  function bump26(xml, ysName, oldLast, newLast) {
+    return xml.replace(new RegExp(`((?:'|&apos;)${ysName}(?:'|&apos;)!\\$?[A-Z]+\\$?)(\\d+)(:\\$?[A-Z]+\\$?)(\\d+)`, 'g'), (m, a, r1, b, r2) => (+r2 >= oldLast && +r2 < newLast && +r1 <= oldLast) ? `${a}${r1}${b}${newLast + (+r2 - oldLast)}` : m);
   }
 
   async function buildCloseXlsx(buf, D, day) {
@@ -3306,14 +3315,15 @@ button.hm-n:hover{border-color:#C9CED6}
       sheets[s.getAttribute('name').replace(/\s/g, '')] = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '');
     });
     const need = ['총인원', '명렬표', '신규', '퇴원']; const miss = need.filter(n => !sheets[n]);
-    const has26 = !!sheets['26인원'];
+    const YS = day.slice(2, 4) + '인원';     // 마감일 연도의 인원 시트 (2027년 = 27인원)
     if (miss.length) throw new Error(`마감보고 파일이 아닌 것 같아요. '${miss.join("', '")}' 시트가 없어요.`);
+    if (!sheets[YS]) throw new Error(`이 기준 파일에는 '${YS}' 시트가 없어요. ${day.slice(0, 4)}년 마감보고 양식을 [다른 파일 고르기]로 골라 주세요.`);
     let sst = [];
     if (zip.file('xl/sharedStrings.xml')) {
       const sd = xlParse(await read('xl/sharedStrings.xml'));
       sst = [...sd.getElementsByTagNameNS(XL_NS, 'si')].map(si => [...si.getElementsByTagNameNS(XL_NS, 't')].filter(t => t.parentNode.localName !== 'rPh' && t.parentNode.parentNode.localName !== 'rPh').map(t => t.textContent).join(''));
     }
-    const S = {}; for (const n of need.concat(has26 ? ['26인원'] : [])) S[n] = xlSheetObj(xlParse(await read(sheets[n])));
+    const S = {}; for (const n of need.concat([YS])) S[n] = xlSheetObj(xlParse(await read(sheets[n])));
     const daySer = xlSerial(day), warn = [];
     // 총인원: 기준일 · 오늘 입학 / 퇴원 목록
     const T = S['총인원'];
@@ -3325,7 +3335,6 @@ button.hm-n:hover{border-color:#C9CED6}
       const end = Math.max(lastIn(cols), 5 + list.length);
       for (let r = 6; r <= end; r++) { const x = list[r - 6]; cols.forEach((c, i) => { if (!xlSet(T, c + r, x ? fns[i](x) : '', c + '6')) warn.push(`총인원 ${c}${r}에 수식이 있어 건너뛰었어요.`); }); }
     };
-    fillList(['D', 'E', 'F', 'G', 'H', 'I'], D.new, [x => x.grade, x => x.name, x => x.cls, x => x.teacher, x => x.prev, x => x.change]);
     fillList(['M', 'N', 'O', 'P', 'Q', 'R'], D.left, [x => x.grade, x => x.name, x => x.cls, x => x.teacher, x => x.lreason, x => x.ldetail]);
     // 명렬표: C~O = 지금 명렬, X·Y = 전날 상태 · 이름
     const M = S['명렬표'];
@@ -3345,10 +3354,17 @@ button.hm-n:hover{border-color:#C9CED6}
     const nw = xlAppendDay(S['신규'], sst, daySer, D.new, [...base, ['L', x => x.prev], ['M', x => x.inflow], ['N', x => x.change]]);
     const lf = xlAppendDay(S['퇴원'], sst, daySer, D.left, [...base, ['K', x => x.lreason], ['L', x => x.lmove], ['M', x => x.ldetail]]);
     [['신규', nw], ['퇴원', lf]].forEach(([n, r]) => { if (r.skipped.length) warn.push(`${n} 시트 ${r.skipped.join(', ')}열에 수식이 있어 그 칸은 건너뛰었어요.`); });
-    // 26인원: 그날 줄에 수기 입력 값 넣기 (줄이 없으면 날짜 줄을 이어 붙임)
+    // 새해 첫 마감(누적 신규가 비어 있던 파일): 전원이 신규라 총인원 입학 목록은 비워 둠
+    const fresh = nw.start === 2;
+    fillList(['D', 'E', 'F', 'G', 'H', 'I'], fresh ? [] : D.new, [x => x.grade, x => x.name, x => x.cls, x => x.teacher, x => x.prev, x => x.change]);
+    const af1 = xlGet(T, 'AF1', sst);
+    if (typeof af1 === 'number' && xlIso(af1).slice(0, 4) !== day.slice(0, 4)) warn.push(`총인원 AF1(그해 1월 1일)이 ${xlIso(af1)}이라 작년 비교가 맞지 않아요. ${day.slice(0, 4)}년 양식인지 확인해 주세요.`);
+    // 그해 인원 시트: 그날 줄에 수기 입력 값 넣기 (줄이 없으면 날짜 줄을 이어 붙임)
     let p26 = null, bump = null;
-    if (has26) {
-      const P = S['26인원'], v = count26(D);
+    {
+      const P = S[YS], v = count26(D), YC = yearCols(P, sst);
+      const lost = Object.keys(YS_COLS).filter(k => !YC[k] && v[k]);
+      if (lost.length) warn.push(`${YS} 시트에 ${lost.map(k => `'${YS_COLS[k]}'(${v[k]}명)`).join(', ')} 칸이 없어서 넣지 못했어요.`);
       let row = 0, lastRow = 0;
       P.rows.forEach((el, r) => { if (r < 8) return; const b = xlGet(P, 'B' + r, sst); if (typeof b === 'number') { lastRow = Math.max(lastRow, r); if (b === daySer) row = r; } });
       if (!row && lastRow) {
@@ -3358,25 +3374,27 @@ button.hm-n:hover{border-color:#C9CED6}
           for (let i = 1; i <= add; i++) {
             const r = lastRow + i;
             xlSetF(P, 'A' + r, `A${r - 1}+1`, 'A' + lastRow); xlSet(P, 'B' + r, lastSer + i, 'B' + lastRow);
-            xlSetF(P, 'C' + r, `SUM(D${r}:K${r})`, 'C' + lastRow); xlSetF(P, 'L' + r, `SUM(M${r}:P${r})`, 'L' + lastRow); xlSetF(P, 'Q' + r, `SUM(R${r}:S${r})`, 'Q' + lastRow);
+            const sum = (at, a, b) => { if (YC[a] && YC[b]) xlSetF(P, at + r, `SUM(${YC[a]}${r}:${YC[b]}${r})`, at + lastRow); };
+            const left1 = (k) => xlLetter(xlCol(YC[k]) - 1);     // 합계 칸 = 첫 칸 바로 왼쪽
+            sum('C', 'D', YC.K ? 'K' : 'J'); if (YC.M) sum(left1('M'), 'M', 'P'); if (YC.R) sum(left1('R'), 'R', 'S');
           }
           row = lastRow + add; bump = { oldLast: lastRow, newLast: row };
-          if (add > 1) warn.push(`26인원 시트에 ${xlIso(lastSer + 1)} ~ ${xlIso(daySer - 1)} 날짜 줄이 없어서 새로 붙였어요. 그 날짜들의 인원은 비어 있으니 필요하면 직접 채워 주세요.`);
-        } else warn.push(`26인원 시트에서 ${day} 줄을 찾지 못해 값을 넣지 못했어요.`);
+          if (add > 1) warn.push(`${YS} 시트에 ${xlIso(lastSer + 1)} ~ ${xlIso(daySer - 1)} 날짜 줄이 없어서 새로 붙였어요. 그 날짜들의 인원은 비어 있으니 필요하면 직접 채워 주세요.`);
+        } else warn.push(`${YS} 시트에서 ${day} 줄을 찾지 못해 값을 넣지 못했어요.`);
       }
       if (row) {
         const prevR = Math.max(8, row - 1);
-        Object.entries(v).forEach(([c, n]) => xlSet(P, c + row, n, c + prevR));
-        p26 = { row, ...v };
+        Object.entries(v).forEach(([k, n]) => { const c = YC[k]; if (c) xlSet(P, c + row, n, c + prevR); });
+        p26 = { name: YS, row, ...v };
       }
-    } else warn.push("'26인원' 시트가 없어 그날 인원 줄은 채우지 못했어요.");
+    }
     // 저장: 열 때 전부 다시 계산 (calcChain 삭제 + fullCalcOnLoad)
     for (const n of Object.keys(S)) zip.file(sheets[n], xlOut(S[n].doc));
     if (bump) {     // 늘어난 날짜 줄까지 다른 시트 수식 범위를 넓힘
       for (const p of Object.values(sheets)) {
         const f = zip.file(p); if (!f) continue;
-        const x = await f.async('string'); if (!x.includes('26인원')) continue;
-        const y = bump26(x, bump.oldLast, bump.newLast); if (y !== x) zip.file(p, y);
+        const x = await f.async('string'); if (!x.includes(YS)) continue;
+        const y = bump26(x, YS, bump.oldLast, bump.newLast); if (y !== x) zip.file(p, y);
       }
     }
     let calc = wb.getElementsByTagNameNS(XL_NS, 'calcPr')[0];
@@ -3392,7 +3410,7 @@ button.hm-n:hover{border-color:#C9CED6}
       zip.file('[Content_Types].xml', xlOut(ct));
     }
     const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 }, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    return { blob, report: { prevDay, cap: cap - 1, roster: D.roster.length, nw, lf, p26, warn } };
+    return { blob, report: { prevDay, cap: cap - 1, roster: D.roster.length, nw, lf, p26, fresh, warn } };
   }
   let jszipP = null;
   function loadJSZip() {
@@ -3449,20 +3467,20 @@ button.hm-n:hover{border-color:#C9CED6}
     }
     return { d, e };
   }
-  async function buildRateXlsx(buf, D, day) {
+  async function buildRateXlsx(buf, D, day, fresh) {     // fresh = 새해 첫 마감: 전달 인원을 이어받지 않음
     const R = await rateOpen(buf), { S, sst } = R, warn = [];
     const month = day.slice(0, 7), dim = new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7), 0)).getUTCDate();
     const c26 = count26(D);
     const today = { G: c26.T, H: c26.U, I: c26.V, J: c26.W, K: c26.X, L: c26.Y };
     let newMonth = false;
-    if (R.month !== month || !R.lastDay) {     // 새 달, 또는 값이 하나도 없는 빈 양식
+    if (fresh || R.month !== month || !R.lastDay) {     // 새 달, 또는 값이 하나도 없는 빈 양식
       if (R.month > month && R.lastDay) throw new Error(`고른 퇴원률 파일이 ${R.month.replace('-', '년 ')}월 파일이라 ${day}보다 뒤예요.`);
       // 새 달: 전달 마지막 마감 인원을 1일 시작 인원으로
       let prevEnd = rateTotals(R, '9999-12-31');
-      if (!R.lastDay) {     // 값이 하나도 없는 빈 양식: 지금 명렬에서 오늘 변동을 되돌려 1일 시작 인원으로
+      if (fresh || !R.lastDay) {     // 새해 첫 마감 · 값이 하나도 없는 빈 양식: 지금 명렬에서 오늘 변동을 되돌려 1일 시작 인원으로
         const c = count26(D), nowD = c.N + c.O + c.P, nowE = c.M;
         prevEnd = { d: nowD - c.T + c.V + c.X, e: nowE - c.U + c.W + c.Y };
-        if (day.slice(8) !== '01') warn.push(`빈 양식으로 시작해서 ${month.slice(5)}월 1일 ~ 어제 칸은 0으로 채워져요. 1일 시작 인원(D18 · E18)은 오늘 명렬 기준이라 필요하면 직접 고쳐 주세요.`);
+        if (!fresh && day.slice(8) !== '01') warn.push(`빈 양식으로 시작해서 ${month.slice(5)}월 1일 ~ 어제 칸은 0으로 채워져요. 1일 시작 인원(D18 · E18)은 오늘 명렬 기준이라 필요하면 직접 고쳐 주세요.`);
       }
       const capa = D.roster.length || xlGet(S, 'C' + RATE_FIRST, sst) || '';
       for (let i = 0; i < RATE_LAST - RATE_FIRST + 1; i++) {
@@ -3474,7 +3492,7 @@ button.hm-n:hover{border-color:#C9CED6}
       xlSet(S, 'D' + RATE_FIRST, prevEnd.d); xlSet(S, 'E' + RATE_FIRST, prevEnd.e);
       newMonth = { d: prevEnd.d, e: prevEnd.e };
       const pDim = new Date(Date.UTC(+R.month.slice(0, 4), +R.month.slice(5, 7), 0)).getUTCDate();
-      if (R.lastDay && R.lastDay !== `${R.month}-${String(pDim).padStart(2, '0')}`) warn.push(`전달 파일이 ${R.lastDay || '빈 상태'}까지만 들어 있어서, 그 뒤 날짜의 신규 · 퇴원은 ${month.slice(5)}월 시작 인원에 반영되지 않았어요.`);
+      if (!fresh && R.lastDay && R.lastDay !== `${R.month}-${String(pDim).padStart(2, '0')}`) warn.push(`전달 파일이 ${R.lastDay || '빈 상태'}까지만 들어 있어서, 그 뒤 날짜의 신규 · 퇴원은 ${month.slice(5)}월 시작 인원에 반영되지 않았어요.`);
     }
     const row = RATE_FIRST + Number(day.slice(8, 10)) - 1;
     // 빠진 날(전날 파일 이후 ~ 어제)은 0으로 채워 계산이 끊기지 않게
@@ -3483,7 +3501,7 @@ button.hm-n:hover{border-color:#C9CED6}
     for (let r = from; r < row; r++) {
       if (['G', 'H', 'I', 'J', 'K', 'L'].every(c => xlGet(S, c + r, sst) === '')) { ['G', 'H', 'I', 'J', 'K', 'L'].forEach(c => xlSet(S, c + r, 0, c + RATE_FIRST)); gaps.push(r - RATE_FIRST + 1); }
     }
-    if (gaps.length) warn.push(`${gaps.map(d => d + '일').join(', ')} 칸이 비어 있어 0으로 채웠어요. 실제 신규 · 퇴원이 있었다면 그 칸을 직접 고쳐 주세요.`);
+    if (gaps.length && !fresh) warn.push(`${gaps.map(d => d + '일').join(', ')} 칸이 비어 있어 0으로 채웠어요. 실제 신규 · 퇴원이 있었다면 그 칸을 직접 고쳐 주세요.`);
     ['G', 'H', 'I', 'J', 'K', 'L'].forEach(c => xlSet(S, c + row, today[c], c + RATE_FIRST));
     xlSet(S, 'C' + row, D.roster.length || xlGet(S, 'C' + row, sst), 'C' + RATE_FIRST);
     // 뒤쪽 날짜는 비움 (같은 날 다시 만들 때 대비)
@@ -3644,6 +3662,7 @@ button.hm-n:hover{border-color:#C9CED6}
   function clName(base, kind, day, test) {
     const ymd = day.replace(/-/g, '');
     let n = base && /20\d{6}/.test(base.name) ? base.name.replace(/20\d{6}/, ymd) : `${CL_KINDS[kind]}_${ymd}.xlsx`;
+    n = n.replace(/20\d{2}(?=년|\s*퇴원률)/, day.slice(0, 4));     // 파일 이름 앞 연도도 마감일 연도로
     n = n.replace(/_테스트(?=\.xlsx$)/i, '');
     return test ? n.replace(/\.xlsx$/i, '_테스트.xlsx') : n;
   }
@@ -3664,15 +3683,15 @@ button.hm-n:hover{border-color:#C9CED6}
     const R = clRows(), day = C.day, test = C.test;
     if (C.base.close && C.base.close.day > day && !confirm('마감보고 기준 파일이 마감일보다 뒤 날짜예요. 그래도 만들까요?')) return;
     C.making = true; C.results = []; renderClose(); $('clResult').innerHTML = '<p class="sms-note">만드는 중이에요… (10초쯤 걸려요)</p>';
-    const lines = [], warns = [];
+    const lines = [], warns = []; let fresh = false;
     try {
       // 마감보고
       const bc = C.base.close;
       if (bc) {
-        const { blob, report } = await buildCloseXlsx(await clBaseBuf(bc), R, day);
+        const { blob, report } = await buildCloseXlsx(await clBaseBuf(bc), R, day); fresh = report.fresh;
         C.results.push({ kind: 'close', name: clName(bc, 'close', day, test), blob });
         lines.push(`마감보고: 명렬 ${report.roster}줄 · 신규 ${report.nw.count}줄 · 퇴원 ${report.lf.count}줄${report.nw.replaced || report.lf.replaced ? ' (같은 날짜 줄은 바꿔 씀)' : ''} · 기준 ${report.prevDay ? clFmt(report.prevDay) + ' 파일' : '기본 양식'}`);
-        if (report.p26) { const q = report.p26; lines.push(`26인원 ${q.row}행: 반별 ${q.D + q.E + q.F + q.G + q.H + q.I + q.J + q.K}명 · 학년별 N수 ${q.M} · 고3 ${q.N} · 고2 ${q.O} · 고1 ${q.P} · 남 ${q.R} · 여 ${q.S} · 신규 재/N ${q.T}/${q.U} · 퇴원 재/N ${q.V}/${q.W} · 강제 재/N ${q.X}/${q.Y}`); }
+        if (report.p26) { const q = report.p26; if (fresh) lines.push('새해 첫 마감이에요. 총인원 입학 목록은 비워 두고, 퇴원률 시작 인원은 전달에서 이어받지 않았어요.'); lines.push(`${q.name} ${q.row}행: 반별 ${q.D + q.E + q.F + q.G + q.H + q.I + q.J + q.K}명 · 학년별 N수 ${q.M} · 고3 ${q.N} · 고2 ${q.O} · 고1 ${q.P} · 남 ${q.R} · 여 ${q.S} · 신규 재/N ${q.T}/${q.U} · 퇴원 재/N ${q.V}/${q.W} · 강제 재/N ${q.X}/${q.Y}`); }
         warns.push(...report.warn);
       } else {
         C.results.push({ kind: 'close', name: clName(null, 'close', day, test), blob: await clSimpleClose(R, day), simple: true });
@@ -3681,7 +3700,7 @@ button.hm-n:hover{border-color:#C9CED6}
       // 퇴원률
       const br = C.base.rate;
       if (br) {
-        const { blob, report } = await buildRateXlsx(await clBaseBuf(br), R, day);
+        const { blob, report } = await buildRateXlsx(await clBaseBuf(br), R, day, fresh);
         C.results.push({ kind: 'rate', name: clName(br, 'rate', day, test), blob });
         const t = report.today, end = report.end, st = {}; R.roster.forEach(x => { st[x.status] = (st[x.status] || 0) + 1; });
         const live = (st['재원중'] || 0) + (st['신규'] || 0) + (st['퇴원예정'] || 0);
