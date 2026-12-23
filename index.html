@@ -195,7 +195,8 @@ table.stat td:first-child,table.stat th:first-child{text-align:left}
 .btn-line{min-height:44px;border:1px solid #D5D9E0;border-radius:12px;background:#fff;font-weight:700;padding:0 14px}
 
 /* 스케줄 관리 */
-.sch-wrap{display:grid;grid-template-columns:280px minmax(0,1fr);gap:12px;align-items:start}
+#viewSch{max-width:1800px}
+.sch-wrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px;align-items:start}
 .pick{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 120px);position:sticky;top:76px}
 .pick input,.pick select{flex-shrink:0;height:40px;border:1px solid #D5D9E0;border-radius:10px;padding:0 10px;background:#fff;width:100%}
 .pick-list{overflow:auto;display:flex;flex-direction:column;gap:2px;min-height:120px}
@@ -207,16 +208,20 @@ table.stat td:first-child,table.stat th:first-child{text-align:left}
 .wk-head .nm{font-size:20px;font-weight:800}
 .wk-head .meta{color:var(--sub);font-size:13px}
 .wk-nav{display:flex;align-items:center;gap:6px;font-weight:700}
-table.week{border-collapse:separate;border-spacing:0;width:100%;min-width:760px;font-size:12px;table-layout:fixed}
+table.week{border-collapse:separate;border-spacing:0;width:100%;min-width:860px;font-size:13px;table-layout:fixed}
 table.week th{background:#F4F5F7;color:var(--sub);font-weight:700;padding:7px 4px;border-bottom:1px solid var(--line);text-align:center}
 table.week th.today{background:var(--okSoft);color:var(--ok)}
-table.week th:first-child,table.week td:first-child{width:74px;position:sticky;left:0;background:#F4F5F7;z-index:1}
-table.week td{border-top:1px solid var(--line2);border-left:1px solid var(--line2);vertical-align:top;padding:3px;height:64px}
+table.week th:first-child,table.week td:first-child{width:64px;position:sticky;left:0;background:#F4F5F7;z-index:1}
+table.week td{border-top:1px solid var(--line2);border-left:1px solid var(--line2);vertical-align:top;padding:3px;height:88px}
+table.week td[data-slot]{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 table.week td:first-child{font-weight:700;text-align:center;vertical-align:middle;color:var(--ink)}
 table.week td:first-child span{display:block;font-size:10px;color:var(--sub);font-weight:500}
 table.week td.today{background:#F8FAFF}
-.slot{width:100%;height:100%;min-height:56px;border:1px dashed transparent;border-radius:8px;background:transparent;display:flex;flex-direction:column;gap:3px;padding:2px;align-items:stretch;text-align:left}
+.slot{width:100%;height:100%;min-height:80px;border:2px dashed transparent;border-radius:8px;background:transparent;display:flex;flex-direction:column;gap:3px;padding:2px;align-items:stretch;text-align:left}
 .slot:hover{border-color:#C4C9D2;background:#FAFBFC}
+.slot .chip[data-kind]{padding:5px 8px;font-size:12px}
+.slot .chip[data-kind] small{font-size:11px}
+.slot .addbtn{flex:1;min-height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;background:transparent;color:var(--mute);font-weight:500}
 .slot .plus{color:var(--mute);font-size:11px;margin:auto;opacity:0}
 .slot:hover .plus,.slot:focus .plus{opacity:1}
 .chip{display:block;border-radius:7px;padding:3px 6px;font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;text-align:left;width:100%}
@@ -236,7 +241,7 @@ table.week td.today{background:#F8FAFF}
 .pop .m{color:var(--sub)}
 .pop .row{display:flex;gap:6px;justify-content:flex-end}
 .pop .del{min-height:40px;border:1px solid #F5C2A8;background:#FFF7F2;color:var(--late);border-radius:10px;font-weight:700;padding:0 12px}
-.slot.sel{border:2px solid var(--ok);background:#EEF3FF}
+.slot.sel,.slot.sel:hover{border:2px solid var(--ok);background:#EEF3FF}
 .slot.sel .plus,.slot.sel .addbtn{color:var(--ok);font-weight:700}
 .adder{margin-top:12px;background:#F8F9FA;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
 .adder .tabs2{display:flex;gap:4px;background:#EEF0F3;border-radius:10px;padding:3px;align-self:flex-start}
@@ -4197,9 +4202,9 @@ button.hm-n:hover{border-color:#C9CED6}
       <tbody>${PT.map((p, pi) => `<tr><td>${p[0]}교시<span>${p[1]}</span></td>${days.map((x, di) => {
         const items = weekItems(di, pi + 1);
         const selOn = SCH.sel.has(`${di}|${pi + 1}`);
-        return `<td class="${x.d === today ? 'today' : ''}"><div class="slot ${selOn ? 'sel' : ''}" role="group" aria-label="${x.w}요일 ${p[0]}교시">${items.map(it =>
+        return `<td class="${x.d === today ? 'today' : ''}" data-slot="${di}|${pi + 1}"><div class="slot ${selOn ? 'sel' : ''}" role="group" aria-label="${x.w}요일 ${p[0]}교시">${items.map(it =>
           `<button type="button" class="chip ${it.source} ${it.ended ? 'ended' : ''} ${it.off ? 'off' : ''}" data-kind="${it.kind}" data-id="${it.id}" data-day="${x.d}" aria-label="${x.w}요일 ${p[0]}교시 ${esc(it.title)} ${label[it.source]}${it.ended ? ' 끝남' : ''}${it.off ? ' 휴강' : ''}">${esc(it.title)}<small>${it.ended ? `${shortDate(it.valid_to)}까지 · 끝남` : it.off ? '휴강' + (it.code ? ' · ' + esc(it.code) : '') : label[it.source] + (it.code ? ' · ' + esc(it.code) : '')}</small></button>`).join('')}
-          <button type="button" class="chip addbtn" style="background:transparent;color:var(--mute);font-weight:500;margin-top:auto" data-add="${di}|${pi + 1}" aria-pressed="${selOn}" aria-label="${x.w}요일 ${p[0]}교시 ${selOn ? '선택 해제' : '고르기'}">${selOn ? '✓ 선택됨' : '+ 고르기'}</button></div></td>`;
+          <button type="button" class="chip addbtn" data-add="${di}|${pi + 1}" aria-pressed="${selOn}" aria-label="${x.w}요일 ${p[0]}교시 ${selOn ? '선택 해제' : '고르기'}">${selOn ? '✓ 선택됨' : '+ 고르기'}</button></div></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
       <div class="legend2"><span><i style="background:var(--schSoft)"></i>단과 (엑셀로 들어옴)</span><span><i style="background:#DBEAFE"></i>매주 반복 (담임 입력)</span><span><i style="background:#FFEDD5"></i>이번만 (그 날짜만)</span><span><i style="background:#FFF7ED;border:1px dashed #FDBA74"></i>휴강</span><span><i style="background:#F1F2F4;border:1px dashed #C4C9D2"></i>회색 = 빼서 끝난 스케줄 (지난 날짜에만 남아요)</span></div>
       <div id="adder"></div>
@@ -4210,12 +4215,48 @@ button.hm-n:hover{border-color:#C9CED6}
     if (ev.target.closest('#wkPrev')) { SCH.week = addDays(SCH.week, -7); SCH.sel.clear(); return loadWeek(); }
     if (ev.target.closest('#wkNext')) { SCH.week = addDays(SCH.week, 7); SCH.sel.clear(); return loadWeek(); }
     if (ev.target.closest('#wkNow')) { SCH.week = mondayOf(SCH.data.today); return loadWeek(); }
-    const add = ev.target.closest('[data-add]');
-    if (add) { const k = add.dataset.add; if (SCH.sel.has(k)) SCH.sel.delete(k); else SCH.sel.add(k); if (SCH.addTab === 'lecture') SCH.addTab = 'direct'; return renderWeek(); }
+    if (DRAG.done) { DRAG.done = false; return; }   // 드래그가 끝날 때 따라오는 클릭은 무시
     const chip = ev.target.closest('.chip[data-kind]');
     if (chip) return openChipPop(chip);
+    const cell = ev.target.closest('td[data-slot]');   // 칸 어디를 눌러도 고르기 · 다시 누르면 풀기
+    if (cell && !document.querySelector('.pop')) toggleSlot(cell);   // 스케줄 창이 열려 있으면 창만 닫음
   });
-  // 표에서 칸 고르기 (여러 칸 · 여러 요일)
+  // 표에서 칸 고르기 (여러 칸 · 여러 요일). 표를 다시 그리지 않고 그 칸만 바꿈 → 옆으로 민 위치가 그대로
+  function paintSlot(cell) {
+    const k = cell.dataset.slot, on = SCH.sel.has(k);
+    const [di, per] = k.split('|').map(Number), b = cell.querySelector('[data-add]');
+    if ((b.getAttribute('aria-pressed') === 'true') === on) return;
+    cell.querySelector('.slot').classList.toggle('sel', on);
+    b.textContent = on ? '✓ 선택됨' : '+ 고르기';
+    b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `${WD7[di]}요일 ${per}교시 ${on ? '선택 해제' : '고르기'}`);
+  }
+  function toggleSlot(cell) {
+    const k = cell.dataset.slot;
+    if (SCH.sel.has(k)) SCH.sel.delete(k); else SCH.sel.add(k);
+    if (SCH.addTab === 'lecture') SCH.addTab = 'direct';
+    paintSlot(cell); renderAdder();
+  }
+  // 마우스 드래그: 시작 칸 ~ 지금 칸의 네모 안을 모두 고르기 (고른 칸에서 시작하면 풀기). 손가락은 화면 밀기와 겹쳐서 누르기만
+  const DRAG = { from: null, last: null, base: null, on: true, done: false };
+  $('schMain').addEventListener('pointerdown', (ev) => {
+    DRAG.from = null; DRAG.done = false;
+    const cell = ev.target.closest('td[data-slot]');
+    if (!cell || ev.pointerType !== 'mouse' || ev.button !== 0 || document.querySelector('.pop')) return;
+    DRAG.from = DRAG.last = cell.dataset.slot; DRAG.base = new Set(SCH.sel); DRAG.on = !SCH.sel.has(DRAG.from);
+  });
+  document.addEventListener('pointermove', (ev) => {
+    if (!DRAG.from) return;
+    if (!(ev.buttons & 1)) { DRAG.from = null; return; }   // 창 밖에서 손을 뗀 경우
+    const cell = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#schMain td[data-slot]');
+    if (!cell || cell.dataset.slot === DRAG.last) return;
+    DRAG.last = cell.dataset.slot; DRAG.done = true;
+    const [d1, p1] = DRAG.from.split('|').map(Number), [d2, p2] = DRAG.last.split('|').map(Number);
+    SCH.sel.clear(); DRAG.base.forEach(k => SCH.sel.add(k));
+    for (let d = Math.min(d1, d2); d <= Math.max(d1, d2); d++) for (let p = Math.min(p1, p2); p <= Math.max(p1, p2); p++) { if (DRAG.on) SCH.sel.add(`${d}|${p}`); else SCH.sel.delete(`${d}|${p}`); }
+    if (SCH.addTab === 'lecture') SCH.addTab = 'direct';
+    $('schMain').querySelectorAll('td[data-slot]').forEach(paintSlot); renderAdder();
+  });
+  document.addEventListener('pointerup', () => { DRAG.from = null; if (DRAG.done) setTimeout(() => { DRAG.done = false; }, 0); });
   function slotsText(slots) {
     const byDay = {}; slots.forEach(x => { (byDay[Math.floor(x / 10)] ||= []).push(x % 10); });
     const groups = {};
@@ -4235,7 +4276,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const tab = SCH.addTab || 'direct';
     let body = '';
     if (tab === 'direct') {
-      body = `<div class="selinfo">${sl.length ? `고른 칸: <b>${esc(slotsText(sl))}</b> (${sl.length}칸) <button type="button" class="link-btn" data-clearsel>선택 해제</button>` : '위 표에서 칸의 <b>+ 고르기</b>를 눌러 요일·교시를 골라 주세요. 여러 칸, 여러 요일을 한 번에 고를 수 있어요.'}</div>
+      body = `<div class="selinfo">${sl.length ? `고른 칸: <b>${esc(slotsText(sl))}</b> (${sl.length}칸) <button type="button" class="link-btn" data-clearsel>선택 해제</button>` : '위 표에서 <b>칸을 누르거나 마우스로 끌어</b> 요일·교시를 골라 주세요. 여러 칸, 여러 요일을 한 번에 고를 수 있어요.'}</div>
         <div class="quick" aria-label="자주 쓰는 이름">${QUICK.map(q => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
         <div class="arow"><input type="text" id="aTitle" maxlength="40" placeholder="스케줄 이름 (예: 수학과외)" aria-label="스케줄 이름" value="${esc(SCH.title || '')}">
           <select id="aRep" aria-label="종류"><option value="weekly" ${SCH.rep === 'weekly' ? 'selected' : ''}>매주 반복</option><option value="once" ${SCH.rep === 'once' ? 'selected' : ''}>이 날짜만</option><option value="lecture" ${SCH.rep === 'lecture' ? 'selected' : ''}>단과 수업</option></select>
