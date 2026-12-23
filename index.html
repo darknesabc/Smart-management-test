@@ -212,16 +212,16 @@ table.week{border-collapse:separate;border-spacing:0;width:100%;min-width:860px;
 table.week th{background:#F4F5F7;color:var(--sub);font-weight:700;padding:7px 4px;border-bottom:1px solid var(--line);text-align:center}
 table.week th.today{background:var(--okSoft);color:var(--ok)}
 table.week th:first-child,table.week td:first-child{width:64px;position:sticky;left:0;background:#F4F5F7;z-index:1}
-table.week td{border-top:1px solid var(--line2);border-left:1px solid var(--line2);vertical-align:top;padding:3px;height:88px}
+table.week td{border-top:1px solid var(--line2);border-left:1px solid var(--line2);vertical-align:top;padding:2px;height:var(--rowh,64px)}
 table.week td[data-slot]{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 table.week td:first-child{font-weight:700;text-align:center;vertical-align:middle;color:var(--ink)}
 table.week td:first-child span{display:block;font-size:10px;color:var(--sub);font-weight:500}
 table.week td.today{background:#F8FAFF}
-.slot{width:100%;height:100%;min-height:80px;border:2px dashed transparent;border-radius:8px;background:transparent;display:flex;flex-direction:column;gap:3px;padding:2px;align-items:stretch;text-align:left}
+.slot{width:100%;height:100%;min-height:calc(var(--rowh,64px) - 6px);border:2px dashed transparent;border-radius:8px;background:transparent;display:flex;flex-direction:column;gap:3px;padding:2px;align-items:stretch;text-align:left}
 .slot:hover{border-color:#C4C9D2;background:#FAFBFC}
-.slot .chip[data-kind]{padding:5px 8px;font-size:12px}
+.slot .chip[data-kind]{padding:4px 8px;font-size:12px}
 .slot .chip[data-kind] small{font-size:11px}
-.slot .addbtn{flex:1;min-height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;background:transparent;color:var(--mute);font-weight:500}
+.slot .addbtn{flex:1;min-height:24px;padding:0 4px;display:flex;align-items:center;justify-content:center;font-size:12px;background:transparent;color:var(--mute);font-weight:500}
 .slot .plus{color:var(--mute);font-size:11px;margin:auto;opacity:0}
 .slot:hover .plus,.slot:focus .plus{opacity:1}
 .chip{display:block;border-radius:7px;padding:3px 6px;font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;text-align:left;width:100%}
@@ -261,6 +261,33 @@ table.week td.today{background:#F8FAFF}
 .cat .it .pt{font-size:12px;color:var(--sub)}
 .dropped{font-size:13px;color:var(--sub);margin-top:8px;display:flex;flex-direction:column;gap:6px}
 .dropped .it{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px dashed #D5D9E0;border-radius:10px;padding:6px 6px 6px 12px}
+/* 스케줄 관리 PC: 1~8교시 표 + 입력칸이 한 화면에. 칸 높이는 창 높이에 맞춤, 창이 아주 낮으면 입력칸이 화면 아래에 붙음 */
+@media (min-width:900px){
+  #viewSch{padding-bottom:12px;--rowh:clamp(36px,calc((100vh - var(--hh,102px) - 262px) / 8),72px)}
+  #viewSch .pick{top:calc(var(--hh,102px) + 14px);max-height:calc(100vh - var(--hh,102px) - 28px)}
+  #schMain{overflow:visible;padding:8px 14px}
+  #schMain .wk-head{margin-bottom:4px}
+  #schMain .wk-head>div:first-child{display:flex;align-items:baseline;gap:10px}
+  table.week th{padding:5px 4px}
+  table.week th br{display:none}
+  table.week th span{margin-left:4px}
+  .slot{padding:0}
+  .slot.has{flex-direction:row}
+  .slot .its{flex:1;min-width:0;justify-content:center}
+  .slot.has .addbtn{flex:0 0 26px;width:26px;font-size:15px}
+  .slot .chip[data-kind]{padding:3px 8px}
+  .slot .chip[data-kind] small{display:inline;margin-left:6px}
+  .adder{position:sticky;bottom:0;z-index:3;margin-top:8px;padding:8px 10px;flex-flow:row wrap;align-items:center;gap:6px 10px}
+  .adder .selinfo{flex:1 1 calc(100% - 260px)}
+  .adder .quick{gap:4px}
+  .adder .quick button{padding:0 9px;font-size:12px}
+  .adder .arow{flex:1 1 250px;flex-wrap:nowrap}
+  .adder .arow input[type=text]{min-width:80px}
+  .adder .arow input,.adder .arow select{height:42px}
+  .adder .cat{flex:1 1 100%;max-height:200px}
+}
+@media (min-width:900px) and (min-height:800px){ .slot .chip[data-kind] small{display:block;margin-left:0} }
+.slot .its{display:flex;flex-direction:column;gap:3px}
 @media (max-width:899px){ .sch-wrap{grid-template-columns:minmax(0,1fr)} .pick{position:static;max-height:none} .pick-list{max-height:220px} }
 
 .rtag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin:2px 4px 0 0;white-space:nowrap}
@@ -1045,14 +1072,19 @@ button.hm-n:hover{border-color:#C9CED6}
     location.reload();
   });
 
+  // 1층 = 샘플 층: 최고 관리자(61단계 is_super)에게만 보여요. 화면에서만 숨김 (서버 함수는 그대로)
+  const FLOORS = [1, 3, 4, 5, 6, 7], SAMPLE_FLOOR = 1;
+  const myFloors = () => FLOORS.filter(f => f !== SAMPLE_FLOOR || S.isSuper);
   async function showApp(session) {
     const role = session?.user?.app_metadata?.role;
     if (role === 'student') { try { await db.auth.signOut({ scope: 'local' }); } catch (e) {} return showLogin('학생 계정으로는 들어올 수 없어요.'); }
     S.isAdmin = role === 'staff' && session?.user?.app_metadata?.is_admin === true;
+    S.isSuper = S.isAdmin && session.user.app_metadata.is_super === true;
     if (!S.isAdmin && S.grpLast && S.grpLast.mng === 'staff') S.grpLast.mng = 'sch';   // 관리자 아니면 기억된 탭도 다른 탭으로
     $('tabStaff').classList.toggle('hidden', !S.isAdmin || $('grpNav').querySelector('button.on')?.dataset.g !== 'mng');
     const um = session?.user?.user_metadata || {};
-    if (ls.get('workFloor', null) === null && [1, 3, 4, 5, 6, 7].includes(+um.floor)) { S.floor = +um.floor; ls.set('workFloor', String(S.floor)); }   // 처음 들어온 선생님: 관리자가 정한 층으로
+    if (ls.get('workFloor', null) === null && myFloors().includes(+um.floor)) { S.floor = +um.floor; ls.set('workFloor', String(S.floor)); }   // 처음 들어온 선생님: 관리자가 정한 층으로
+    if (S.floor === SAMPLE_FLOOR && !S.isSuper) { S.floor = myFloors().includes(+um.floor) ? +um.floor : 4; ls.set('workFloor', String(S.floor)); }   // 1층이 기억된 기기: 내 층(없으면 4층)으로
     if (!$('tab' + S.tab[0].toUpperCase() + S.tab.slice(1))) S.tab = 'home';
     setTab(S.tab);                        // 기억한 탭 (처음 들어오면 홈)
     $('login').classList.add('hidden'); $('app').classList.remove('hidden');
@@ -1327,7 +1359,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'srv') renderSrv(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
   }
   function renderFloors() {
-    const fl = [1, 3, 4, 5, 6, 7];
+    const fl = myFloors();
     if (!fl.includes(S.floor)) fl.push(S.floor);
     $('floorSel').innerHTML = fl.map(f => `<option value="${f}" ${f === S.floor ? 'selected' : ''}>${f}층</option>`).join('');
   }
@@ -1841,7 +1873,7 @@ button.hm-n:hover{border-color:#C9CED6}
             <label class="ctl">구분 <input data-fk="kind" value="${esc(x.kind || '')}" style="width:90px"></label>
             <label class="ctl">좌석 <input data-fk="seats" type="number" min="0" value="${+x.seats || 0}" style="width:80px"></label>
             <button type="button" class="btn-line" data-fdel="${i}">빼기</button></div>`).join('')}</div>
-          <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><select id="rcAddF">${[1, 2, 3, 4, 5, 6, 7, 8, 9].filter(f => !flList().includes(f)).map(f => `<option>${f}</option>`).join('')}</select><button type="button" class="btn-line" data-addfloor>층 추가</button></div>
+          <div style="display:flex;gap:6px;align-items:center;margin-top:6px"><select id="rcAddF">${[2, 3, 4, 5, 6, 7, 8, 9].filter(f => !flList().includes(f)).map(f => `<option>${f}</option>`).join('')}</select><button type="button" class="btn-line" data-addfloor>층 추가</button></div>
           <label class="ctl" style="margin-top:8px">합계 묶음 <input id="rcGroups" value="${esc(C.groups.map(g => g.join('/')).join(', '))}" style="width:240px" placeholder="3/4, 3/4/5, 6/7"></label>
           <p class="sms-note" style="margin:4px 0 0">묶음은 쉼표로 나눠요. 예: <b>3/4, 3/4/5, 6/7</b> → 3/4층 · 3/4/5층 · 6/7층 합계 줄</p></div>
           <p class="sms-note" style="margin:0"><b>선택자습 칸</b>을 켜면 스케줄 제목에 <b>선택자습</b>이 들어간 학생이 선택자습으로 세져요. <b>자동 선택</b>은 날짜와 시간에 맞춰 처음 열 때 고를 양식이에요.${S.repCfg && S.repCfg._at ? ` · 마지막 수정 ${esc(S.repCfg._at)} ${esc(S.repCfg._by || '')}` : ''}</p>
@@ -2023,8 +2055,8 @@ button.hm-n:hover{border-color:#C9CED6}
     if (S.tab === 'rep' && S.repScope === 'all') renderRep();
   }
   function repAllModel() {
-    const by = {}; (S.repAll.data || []).forEach(x => { by[x.floor] = x; });
-    const F = repFormObj(), C = repCfg(), total = F.total || [], KEYS = raKeys();
+    const by = {}; (S.repAll.data || []).forEach(x => { if (x.floor !== SAMPLE_FLOOR) by[x.floor] = x; });   // 샘플 층은 전층 보고에 안 섞음
+    const F = repFormObj(), C = repCfg(), total = (F.total || []).filter(f => f !== SAMPLE_FLOOR), KEYS = raKeys();
     // 총합에 들어가는 층은 저장 안 했어도 자리 표시, 그 밖의 층은 저장했을 때만
     const floors = C.floors.map(x => x.f).filter(f => by[f] || total.includes(f));
     Object.keys(by).map(Number).forEach(f => { if (!floors.includes(f)) floors.push(f); }); floors.sort((a, b) => a - b);
@@ -3151,7 +3183,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (L.key !== key) L.list = null; L.key = key; L.at = Date.now();
     try {
       const { data, error } = await db.rpc('work_left_list', { p_floor: L.scope === 'all' ? null : S.floor, p_q: '' }); if (error) throw error;
-      if (L.key !== key) return; L.list = data || []; L.err = '';
+      if (L.key !== key) return; L.list = (data || []).filter(x => S.isSuper || !String(x.seat || '').startsWith(SAMPLE_FLOOR + '-')); L.err = '';
     } catch (e) { L.err = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.'); }
     if (S.tab === 'left') renderLeft();
   }
@@ -4202,12 +4234,12 @@ button.hm-n:hover{border-color:#C9CED6}
       <tbody>${PT.map((p, pi) => `<tr><td>${p[0]}교시<span>${p[1]}</span></td>${days.map((x, di) => {
         const items = weekItems(di, pi + 1);
         const selOn = SCH.sel.has(`${di}|${pi + 1}`);
-        return `<td class="${x.d === today ? 'today' : ''}" data-slot="${di}|${pi + 1}"><div class="slot ${selOn ? 'sel' : ''}" role="group" aria-label="${x.w}요일 ${p[0]}교시">${items.map(it =>
-          `<button type="button" class="chip ${it.source} ${it.ended ? 'ended' : ''} ${it.off ? 'off' : ''}" data-kind="${it.kind}" data-id="${it.id}" data-day="${x.d}" aria-label="${x.w}요일 ${p[0]}교시 ${esc(it.title)} ${label[it.source]}${it.ended ? ' 끝남' : ''}${it.off ? ' 휴강' : ''}">${esc(it.title)}<small>${it.ended ? `${shortDate(it.valid_to)}까지 · 끝남` : it.off ? '휴강' + (it.code ? ' · ' + esc(it.code) : '') : label[it.source] + (it.code ? ' · ' + esc(it.code) : '')}</small></button>`).join('')}
-          <button type="button" class="chip addbtn" data-add="${di}|${pi + 1}" aria-pressed="${selOn}" aria-label="${x.w}요일 ${p[0]}교시 ${selOn ? '선택 해제' : '고르기'}">${selOn ? '✓ 선택됨' : '+ 고르기'}</button></div></td>`;
+        return `<td class="${x.d === today ? 'today' : ''}" data-slot="${di}|${pi + 1}"><div class="slot ${items.length ? 'has' : ''} ${selOn ? 'sel' : ''}" role="group" aria-label="${x.w}요일 ${p[0]}교시">${items.length ? '<div class="its">' : ''}${items.map(it =>
+          `<button type="button" class="chip ${it.source} ${it.ended ? 'ended' : ''} ${it.off ? 'off' : ''}" data-kind="${it.kind}" data-id="${it.id}" data-day="${x.d}" title="${esc(it.title)}" aria-label="${x.w}요일 ${p[0]}교시 ${esc(it.title)} ${label[it.source]}${it.ended ? ' 끝남' : ''}${it.off ? ' 휴강' : ''}">${esc(it.title)}<small>${it.ended ? `${shortDate(it.valid_to)}까지 · 끝남` : it.off ? '휴강' + (it.code ? ' · ' + esc(it.code) : '') : label[it.source] + (it.code ? ' · ' + esc(it.code) : '')}</small></button>`).join('')}${items.length ? '</div>' : ''}
+          <button type="button" class="chip addbtn" data-add="${di}|${pi + 1}" aria-pressed="${selOn}" aria-label="${x.w}요일 ${p[0]}교시 ${selOn ? '선택 해제' : '고르기'}">${slotMark(selOn, items.length)}</button></div></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
+      <div id="adder" style="display:contents"></div>
       <div class="legend2"><span><i style="background:var(--schSoft)"></i>단과 (엑셀로 들어옴)</span><span><i style="background:#DBEAFE"></i>매주 반복 (담임 입력)</span><span><i style="background:#FFEDD5"></i>이번만 (그 날짜만)</span><span><i style="background:#FFF7ED;border:1px dashed #FDBA74"></i>휴강</span><span><i style="background:#F1F2F4;border:1px dashed #C4C9D2"></i>회색 = 빼서 끝난 스케줄 (지난 날짜에만 남아요)</span></div>
-      <div id="adder"></div>
       <div id="droppedBox"></div>`;
     renderAdder(); renderDropped();
   }
@@ -4222,12 +4254,13 @@ button.hm-n:hover{border-color:#C9CED6}
     if (cell && !document.querySelector('.pop')) toggleSlot(cell);   // 스케줄 창이 열려 있으면 창만 닫음
   });
   // 표에서 칸 고르기 (여러 칸 · 여러 요일). 표를 다시 그리지 않고 그 칸만 바꿈 → 옆으로 민 위치가 그대로
+  function slotMark(on, has) { return has ? (on ? '✓' : '+') : (on ? '✓ 선택됨' : '+ 고르기'); }   // 스케줄이 있는 칸은 자리가 좁아 기호만
   function paintSlot(cell) {
     const k = cell.dataset.slot, on = SCH.sel.has(k);
     const [di, per] = k.split('|').map(Number), b = cell.querySelector('[data-add]');
     if ((b.getAttribute('aria-pressed') === 'true') === on) return;
     cell.querySelector('.slot').classList.toggle('sel', on);
-    b.textContent = on ? '✓ 선택됨' : '+ 고르기';
+    b.textContent = slotMark(on, cell.querySelector('.slot').classList.contains('has'));
     b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', `${WD7[di]}요일 ${per}교시 ${on ? '선택 해제' : '고르기'}`);
   }
   function toggleSlot(cell) {
@@ -4919,7 +4952,7 @@ button.hm-n:hover{border-color:#C9CED6}
   //  계정 만들기 · 비밀번호 초기화 · 사용 중지는 서버 함수 staff-admin 이 해요. (서비스 키는 서버에만)
   //  자동 새로고침은 안 해요. 탭을 열 때 · [새로고침]을 누를 때만 불러와요.
   S.st = { list: null, q: '', at: 0, err: '', me: '' };
-  const ST_FLOORS = [1, 3, 4, 5, 6, 7];
+  const stFloors = (cur) => FLOORS.filter(f => myFloors().includes(f) || f === cur);   // cur = 이미 정해진 층 (저장할 때 지워지지 않게 남김)
   async function staffCall(action, extra) {
     const { data, error } = await db.functions.invoke('staff-admin', { body: { action, ...(extra || {}) } });
     if (error) {
@@ -4982,7 +5015,7 @@ button.hm-n:hover{border-color:#C9CED6}
       else if (!r.name) msg = '이름이 비었어요';
       else if (have.has(r.id)) msg = '이미 있는 아이디';
       else if (seen.has(r.id)) msg = '목록 안에 같은 아이디';
-      else if (r.floor && !ST_FLOORS.includes(+r.floor)) msg = '층은 ' + ST_FLOORS.join(' · ');
+      else if (r.floor && !stFloors().includes(+r.floor)) msg = '층은 ' + stFloors().join(' · ');
       seen.add(r.id);
       return { ...r, floor: r.floor ? +r.floor : null, msg };
     });
@@ -4994,7 +5027,7 @@ button.hm-n:hover{border-color:#C9CED6}
   // 추가하기: 한 명(입력칸) · 여러 명(붙여넣기) 같은 대화창
   function openStaffAdd(bulk) {
     const d = $('smsDlg');
-    const floorOpts = `<option value="">층 (선택)</option>${ST_FLOORS.map(f => `<option value="${f}" ${f === S.floor ? 'selected' : ''}>${f}층</option>`).join('')}`;
+    const floorOpts = `<option value="">층 (선택)</option>${stFloors().map(f => `<option value="${f}" ${f === S.floor ? 'selected' : ''}>${f}층</option>`).join('')}`;
     const input = bulk
       ? `<div class="sh-sec"><div class="h">엑셀에서 <b>아이디 · 이름 · 층</b> 세 칸을 복사해 붙여 넣으세요 (한 줄에 한 명, 첫 줄 제목은 빼도 돼요)</div>
           <textarea id="stPaste" style="min-height:180px;font-family:inherit" placeholder="kimss&#9;김선생&#9;4&#10;leess&#9;이선생&#9;3"></textarea></div>
@@ -5065,7 +5098,7 @@ button.hm-n:hover{border-color:#C9CED6}
     d.innerHTML = stShell(`${x.id}${x.floor ? ' · ' + x.floor + '층' : ''} · 마지막 로그인 ${stTime(x.last_login) || '없음'}`, x.name || '(이름 없음)', `
       <div>${stBadges(x)}</div>
       <div class="sh-sec"><div class="h">이름 · 층</div><div style="display:flex;gap:8px"><input class="sms-in" id="stName" maxlength="20" value="${esc(x.name)}" style="flex:2">
-        <select class="sms-in" id="stFloor" style="flex:1"><option value="">층 없음</option>${ST_FLOORS.map(f => `<option value="${f}" ${f === x.floor ? 'selected' : ''}>${f}층</option>`).join('')}</select>
+        <select class="sms-in" id="stFloor" style="flex:1"><option value="">층 없음</option>${stFloors(x.floor).map(f => `<option value="${f}" ${f === x.floor ? 'selected' : ''}>${f}층</option>`).join('')}</select>
         <button type="button" class="btn-line" data-a="update">저장</button></div></div>
       <div class="sh-sec"><div class="h">계정</div><div style="display:flex;gap:8px;flex-wrap:wrap">
         ${x.super ? '<p class="sms-note" style="margin:0">최고 관리자는 해제 · 사용 중지 · 삭제할 수 없어요. 비밀번호는 위쪽 [비밀번호] 버튼으로 바꿔 주세요.</p>' : `<button type="button" class="btn-line" data-a="reset">임시 비밀번호 다시 발급</button>
