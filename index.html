@@ -823,7 +823,7 @@ button.hm-n:hover{border-color:#C9CED6}
     </div>
     <p class="sms-note" id="edNote" style="margin:0"></p>
     <div id="edBody"></div>
-    <div class="legend"><span>지각 = 출결 지각 · 태블릿 지각 (하루 1점) · 1교시 결석 후 출석 · 미등원 문자 1번 = 지각 1점 · 2번 = 무단지각 5점 · 3번 = 무단결석 7점 (설문이 덮는 교시 문자는 빼고 셈) (같은 날은 큰 것 하나만) · 취침 하루 3회마다 1점 · 7점 이상 항목(핸드폰 · 전자기기 · 무단이탈 · 무단결석)은 누적, 나머지는 매월 1일 초기화</span><span>점수 칸: 이번 달 다음에 <b style="color:#6B21A8">누적</b>(보라색) · 학생을 누르면 내역과 제외</span></div>
+    <div class="legend"><span>지각 = 출결 지각 · 태블릿 지각 (하루 1점) · 1교시 결석 후 출석 · 미등원 문자 1번 = 지각 1점 · 2번 = 무단지각 5점 · 3번 = 무단결석 7점 (설문이 덮는 교시 문자는 빼고 셈) · 첫 등원일은 처음 온 교시보다 앞 시간 때문에 생긴 점수 없음 (같은 날은 큰 것 하나만) · 취침 하루 3회마다 1점 · 7점 이상 항목(핸드폰 · 전자기기 · 무단이탈 · 무단결석)은 누적, 나머지는 매월 1일 초기화</span><span>점수 칸: 이번 달 다음에 <b style="color:#6B21A8">누적</b>(보라색) · 학생을 누르면 내역과 제외</span></div>
   </main>
 
   <main id="viewLeft" class="hidden">
@@ -1179,7 +1179,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (!S.day || rolled) { S.day = data.today; if (rolled) { S.loading = false; return load(); } }
       if (S.period === null || first) S.period = isToday() ? currentPeriodIdx() : 0;
       ingest(data);
-      await loadExtras();
+      await Promise.all([loadExtras(), loadFirstDay()]);
       if (S.tab === 'kio') loadKio();
       if (S.tab === 'srv') loadSrv();
       if (S.tab === 'abs' && S.absMode === 'sms') loadSms();
@@ -1278,7 +1278,15 @@ button.hm-n:hover{border-color:#C9CED6}
   function firstChecked() { return S.rows.some(x => !x.empty && ['1', '2'].includes(codeOf(x, 0))); }
   function firstLateAt(r) { if (codeOf(r, 0) !== '3' || reasonsOf(r, 0).length || !firstChecked()) return 0; const k = [1, 2, 3, 4, 5, 6, 7].find(i => ['1', '2'].includes(codeOf(r, i))); return k ? k + 1 : 0; }   // 온 교시 (0 = 해당 없음)
   function firstExd(r) { const e = (((S.sms && S.sms.exclude) || []).find(x => x.student_id === r.id)); return !!(e && (e.rounds || []).includes(1)); }
-  const firstTag = (r) => firstLateAt(r) && !firstExd(r) ? '<span class="rtag" style="background:#FFF4E5;color:#9A3412;margin-left:6px" title="1교시 결석 후 출석 · 교육점수 지각 1점">지각으로 계산됨</span>' : '';
+  // 첫 등원일 (63단계): 오늘 전까지 출석이 한 번도 없던 학생(서버) + 이 날 출석 · 지각이 찍힘 → 처음 온 교시(1~8), 아니면 0. 그보다 앞 시간 때문에 생긴 점수는 안 들어감
+  async function loadFirstDay() {
+    const key = S.day + '|' + S.floor;
+    try { const { data, error } = await db.rpc('work_first_day_ids', { p_day: S.day, p_floor: S.floor }); if (error) throw error; S.fd = { key, ids: new Set(data || []) }; }
+    catch (e) { if (!S.fd || S.fd.key !== key) S.fd = { key, ids: new Set() }; }
+  }
+  function firstDayAt(r) { if (!S.fd || S.fd.key !== S.day + '|' + S.floor || !S.fd.ids.has(r.id)) return 0; return [0, 1, 2, 3, 4, 5, 6, 7].findIndex(i => ['1', '2'].includes(codeOf(r, i))) + 1; }
+  const lateMark = (r) => String((S.att[r.id] || {}).codes || '').includes('2');   // 출결에 직접 '지각'으로 찍음 → 첫 등원일에도 1점
+  const firstTag = (r) => firstDayAt(r) > 1 ? `<span class="rtag" style="background:#E8F5EE;color:#166534;margin-left:6px" title="${firstDayAt(r)}교시에 처음 왔어요 · 그 전 시간은 교육점수에 안 들어가요">첫 등원일</span>` : firstLateAt(r) && !firstExd(r) ? '<span class="rtag" style="background:#FFF4E5;color:#9A3412;margin-left:6px" title="1교시 결석 후 출석 · 교육점수 지각 1점">지각으로 계산됨</span>' : '';
   function codeOf(r, i) { const a = S.att[r.id]; return a ? a.codes[i] : '3'; }
   function schedOf(r, i) { return (S.sched[r.id] && S.sched[r.id][i]) || []; }
   function schedTitle(r, i) { return schedOf(r, i).map(x => x.title).join(', '); }
@@ -1618,12 +1626,13 @@ button.hm-n:hover{border-color:#C9CED6}
   function smsFirst(c) {           // 1교시 문자 화면에만
     if (c.R !== 1) return { ids: new Set(), html: '' };
     const t = $('smsT').value, list = S.rows.filter(r => !r.empty && (!t || r.teacher === t) && firstLateAt(r));
+    const fdN = list.filter(r => firstDayAt(r) && !lateMark(r)).length;
     const rowH = (r) => { const e = c.ex[r.id], exd = !!(e && (e.rounds || []).includes(1));
       return `<div class="arow2" style="${exd ? 'opacity:.6' : ''}"><span class="num" style="width:64px;font-weight:700">${esc(r.seat)}</span>
         <div class="who2"><b><button type="button" class="name-btn" data-open="${esc(r.id)}" style="${exd ? 'text-decoration:line-through' : ''}">${esc(r.name)}</button></b><span class="tch-b">${esc(r.teacher)}</span><div class="meta2 num">${esc(r.id)}</div>
-        <div><span class="rtag att">1교시 결석 → ${firstLateAt(r)}교시 출석</span>${exd ? `<span class="rtag tch">담임 제외 · 점수 안 들어감</span>${e.reason || e.by ? `<span class="rtag out">${esc((e.reason ? e.reason + ' · ' : '') + (e.by || ''))}</span>` : ''}` : '<span class="rtag" style="background:#FFF4E5;color:#9A3412">지각 1점</span>'}</div></div>
+        <div><span class="rtag att">1교시 결석 → ${firstLateAt(r)}교시 출석</span>${exd ? `<span class="rtag tch">담임 제외 · 점수 안 들어감</span>${e.reason || e.by ? `<span class="rtag out">${esc((e.reason ? e.reason + ' · ' : '') + (e.by || ''))}</span>` : ''}` : firstDayAt(r) ? `<span class="rtag" style="background:#E8F5EE;color:#166534">첫 등원일 · ${lateMark(r) ? '출결에 지각으로 찍혀 1점' : '점수 안 들어감'}</span>` : '<span class="rtag" style="background:#FFF4E5;color:#9A3412">지각 1점</span>'}</div></div>
         <span></span><button type="button" class="btn-line" data-smsx="${esc(r.id)}" data-smsxr="1">${exd ? '제외 바꾸기' : '담임 제외'}</button></div>`; };
-    return { ids: new Set(list.map(r => r.id)), html: list.length ? `<section class="abs-sec"><h3><span style="color:#9A3412">1교시 결석 후 출석 ${list.length}명 · 지각 1점</span><small style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">문자는 안 가요. 사정이 있으면 담임 제외를 눌러 주세요 <button type="button" class="btn-line" data-sa="flist">명단 복사 · 이미지</button></small></h3>${list.map(rowH).join('')}</section>` : '' };
+    return { ids: new Set(list.map(r => r.id)), html: list.length ? `<section class="abs-sec"><h3><span style="color:#9A3412">1교시 결석 후 출석 ${list.length}명 · 지각 1점${fdN ? ` (첫 등원일 ${fdN}명은 점수 없음)` : ''}</span><small style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">문자는 안 가요. 사정이 있으면 담임 제외를 눌러 주세요 <button type="button" class="btn-line" data-sa="flist">명단 복사 · 이미지</button></small></h3>${list.map(rowH).join('')}</section>` : '' };
   }
   function smsRow(x, skip) {
     return `<div class="arow2">
@@ -1647,9 +1656,11 @@ button.hm-n:hover{border-color:#C9CED6}
       if (exd) { why.push({ type: 'tch', text: '담임 제외 · 점수 안 들어감' }); why.push({ type: 'out', text: `${e.reason ? e.reason + ' · ' : ''}${e.by || ''}` }); }
       const svs = r ? (((S.extras || {})[id] || {})[c.P] || []).filter(x => x.type === 'survey') : [];   // 그 교시를 덮는 설문 (50단계: 점수에서 빠짐)
       if (svs.length) { why.push({ type: 'survey', text: '설문 · 점수 안 들어감' }); svs.forEach(x => why.push({ type: 'out', text: x.text.replace(/^설문 · /, '') })); }
+      const fd = r ? firstDayAt(r) : 0, fdOff = fd > c.R;   // 첫 등원일: 처음 온 교시보다 앞 문자는 점수에서 빠짐 (63단계)
+      if (fdOff) why.push({ type: 'att', text: `첫 등원일 (${fd}교시에 옴) · 점수 안 들어감` });
       if (!r) why.push({ type: 'out', text: '지금 이 층 명렬에 없음' });
       else { const k = codeOf(r, c.P); if (k === '1') why.push({ type: 'att', text: '지금은 출석' }); else if (k === '2') why.push({ type: 'att', text: '지금은 지각' }); }
-      return { id, r: r || { seat: '', name: id, id, teacher: '' }, gone: !r, exd, off: exd || svs.length > 0, why };
+      return { id, r: r || { seat: '', name: id, id, teacher: '' }, gone: !r, exd, off: exd || svs.length > 0 || fdOff, why };
     }).filter(x => !t || x.r.teacher === t).sort((a, b) => a.gone - b.gone || cmpSeat(a.r.seat, b.r.seat));
     const exN = sentRows.filter(x => x.off).length;
     const fs = smsFirst(c);
@@ -1675,7 +1686,7 @@ button.hm-n:hover{border-color:#C9CED6}
         ${kb('skip', '결석이지만 제외', skipped.length, 'var(--sub)')}
       </div>
       ${mine.map(m => `<div class="sms-sent">✓ ${esc(m.at)} ${esc(m.by)} 선생님이 ${c.R}교시 문자 발송 완료로 표시했어요 (${(m.ids || []).length}명)<button type="button" data-unsent="${m.id}">표시 취소</button></div>`).join('')}
-      <p class="sms-note">아래 "보낸 명단"은 발송 완료를 누를 때 저장된 명단 그대로예요. 보낸 뒤 담임 제외했거나 그 교시를 덮는 설문이 들어온 학생은 줄이 그어지고 교육점수에 들어가지 않아요.${c.fresh.length ? ' 보낸 뒤 새로 대상이 된 학생은 "미발송"에 따로 모았어요. 복사 · 저장 버튼은 미발송 학생만 담아요.' : ''}</p>
+      <p class="sms-note">아래 "보낸 명단"은 발송 완료를 누를 때 저장된 명단 그대로예요. 보낸 뒤 담임 제외했거나 그 교시를 덮는 설문이 들어온 학생, 첫 등원일에 그 교시 뒤에 온 학생은 줄이 그어지고 교육점수에 들어가지 않아요.${c.fresh.length ? ' 보낸 뒤 새로 대상이 된 학생은 "미발송"에 따로 모았어요. 복사 · 저장 버튼은 미발송 학생만 담아요.' : ''}</p>
       <details class="sms-tpl" ${S.tplOpen ? 'open' : ''}><summary>문자 문구 보기 · 수정 <small>${S.smsTpl ? `${esc(S.smsTpl.at)} ${esc(S.smsTpl.by)} 수정` : '<b style="color:var(--late)">이 층 문구가 아직 없어요. 수정에서 직통번호를 넣어 주세요</b>'}</small></summary>
         <pre>${esc(smsText(c.R))}</pre><button type="button" class="btn-line" data-sa="tpledit">문구 수정</button></details>
       ${c.fresh.length ? `<div class="sms-acts">
@@ -1687,7 +1698,7 @@ button.hm-n:hover{border-color:#C9CED6}
       </div>` : ''}
       <div class="fit" style="display:flex;flex-direction:column;gap:12px">
         ${showN && c.fresh.length ? `<section class="abs-sec"><h3><span style="color:var(--late)">미발송 ${c.fresh.length}명</span><small>보낸 뒤 새로 대상이 된 학생</small></h3>${c.fresh.map(x => smsRow(x, false)).join('')}</section>` : ''}
-        ${showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 · 설문 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
+        ${showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 · 설문 · 첫 등원일 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
           ${sentRows.length ? sentRows.map(sentRow).join('') : '<div style="padding:20px;color:var(--sub)">이 담임 학생은 보낸 명단에 없어요.</div>'}</section>` : ''}
         ${showS ? fs.html : ''}
         ${showS && skipped.length ? `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${skipped.length}명</span><small>빠진 이유</small></h3>${skipped.map(x => smsRow(x, true)).join('')}</section>` : ''}
@@ -1732,7 +1743,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (a.dataset.sa === 'flist') {          // 1교시 결석 후 출석 (지각 1점) 명단
       const t = $('smsT').value, L = S.rows.filter(r => !r.empty && (!t || r.teacher === t) && firstLateAt(r));
       return openShare('1교시 결석 후 출석 (지각 1점)', L.map(r => { const e = c.ex[r.id], exd = !!(e && (e.rounds || []).includes(1));
-        return { seat: r.seat, name: r.name, teacher: r.teacher, note: `${firstLateAt(r)}교시 출석 · ${exd ? '담임 제외(점수 없음)' : '지각 1점'}` }; }));
+        return { seat: r.seat, name: r.name, teacher: r.teacher, note: `${firstLateAt(r)}교시 출석 · ${exd ? '담임 제외(점수 없음)' : firstDayAt(r) ? (lateMark(r) ? '첫 등원일 · 출결 지각 1점' : '첫 등원일(점수 없음)') : '지각 1점'}` }; }));
     }
     if (a.dataset.sa === 'text') return copyText(smsText(c.R), `${roundText(c.R)} 문자 문구를 복사했어요.`);
     if (a.dataset.sa === 'tpledit') return openTplEdit();
