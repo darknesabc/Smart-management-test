@@ -120,7 +120,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   <form class="login-box" id="loginForm" autocomplete="on">
     <h1>이동일지 태블릿</h1>
     <p>태블릿 전용 계정으로 한 번만 로그인하면 계속 유지돼요.</p>
-    <label class="field">아이디<input id="lid" autocomplete="username" autocapitalize="off" required placeholder="예: kiosk4"></label>
+    <label class="field">아이디<input id="lid" autocomplete="username" autocapitalize="off" required placeholder="예: russeldc4"></label>
     <label class="field">비밀번호<input id="lpw" type="password" autocomplete="current-password" required></label>
     <div class="msg-err" id="lmsg" role="alert"></div>
     <button class="btn-primary" id="lbtn">로그인</button>
@@ -176,8 +176,8 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     </div>
 
     <aside class="card list" aria-labelledby="lt">
-      <h2 id="lt">오늘 이 층 태블릿 기록</h2>
-      <div class="lsub">방금 넣은 기록은 5분 안에 이 태블릿에서 취소할 수 있어요.</div>
+      <h2 id="lt"></h2>
+      <div class="lsub" id="lsub"></div>
       <div id="list"></div>
     </aside>
   </main>
@@ -188,6 +188,12 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
 
 <script>
 (function () {
+  // ===== 설정 =====
+  // 태블릿 목록에 보여 줄 시간(분). 5 = 최근 5분 안에 넣은 기록만, 0 = 예전처럼 오늘 기록 전부
+  const LIST_MINUTES = 5;
+  // [취소] 버튼이 보이는 시간(분). 서버도 5분까지만 받아 주므로 늘려도 5분 뒤에는 취소되지 않음
+  const UNDO_MINUTES = 5;
+
   const SB_URL = "https://kqxhxrbpxwdmuvcyhcua.supabase.co";
   const SB_KEY = "sb_publishable_T9CnSuoTX52psrp5vZbYuA_6ZTCTlZM";
   // 상담 신청 · 취소만 지금처럼 Apps Script(구글 시트)로 보냅니다
@@ -211,9 +217,13 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   function curPeriod() { const hm = kstHM(); let p = 0; PT.forEach((x, i) => { if (hm >= x[1]) p = i + 1; }); return p; } // 0 = 1교시 전
 
   const S = { role: '', floor: null, seats: [], hall: null, let: null, num: null, who: undefined, whoSeq: 0,
-              cat: 'move', reason: null, ret: null, cs: null, list: [], queue: [], busy: false };
+              cat: 'move', reason: null, ret: null, cs: null, list: [], listSeq: 0, listHtml: null, needList: false, queue: [], busy: false };
   try { S.queue = JSON.parse(ls.get('kioskQ') || '[]'); } catch (e) { S.queue = []; }
   const saveQ = () => ls.set('kioskQ', JSON.stringify(S.queue));
+  // 이 태블릿에서 보낸 시각 (client_id → 시각). 5분을 정확히 세는 데만 쓰고 날이 바뀌면 비움
+  let sent = { day: '', at: {} };
+  try { const v = JSON.parse(ls.get('kioskSent') || 'null'); if (v && v.at) sent = v; } catch (e) {}
+  function markSent(id) { if (sent.day !== kstDay()) sent = { day: kstDay(), at: {} }; sent.at[id] = Date.now(); ls.set('kioskSent', JSON.stringify(sent)); }
 
   // ---------- 로그인 ----------
   async function boot() {
@@ -226,7 +236,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     const id = $('lid').value.trim(), pw = $('lpw').value; if (!id || !pw) return;
     $('lbtn').disabled = true; $('lmsg').textContent = '';
     try {
-      const email = id.includes('@') ? id : (/^kiosk/i.test(id) ? `${id.toLowerCase()}@kiosk.russel.local` : `${id}@megastudy.net`);
+      const email = id.includes('@') ? id : (/^(kiosk|russeldc\d)/i.test(id) ? `${id.toLowerCase()}@kiosk.russel.local` : `${id}@megastudy.net`);
       const { data, error } = await db.auth.signInWithPassword({ email, password: pw });
       if (error) throw error;
       showApp(data.session);
@@ -432,13 +442,16 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     flushQueue(item.client_id);
   }
   async function flushQueue(showFor) {
-    if (S.busy || !S.queue.length) return; S.busy = true;
+    if (S.busy || !S.queue.some(x => !x.err)) return; S.busy = true;
+    let added = false;
     try {
       for (const it of S.queue.filter(x => !x.err)) {
         try {
           const { data, error } = await db.rpc('kiosk_add', { p_client_id: it.client_id, p_seat: it.seat, p_reason: it.reason, p_return: it.ret, p_note: it.note, p_floor: it.floor });
           if (error) throw error;
           S.queue = S.queue.filter(x => x.client_id !== it.client_id); saveQ(); setNet(false);
+          markSent(it.client_id); added = true;
+          S.list.unshift({ ...it, can_undo: true });      // 목록을 다시 받기 전까지 보여 줄 것
           if (it.client_id === showFor) done('저장됐어요', it.seat);
         } catch (e) {
           if (isNetErr(e) || /JWT|token/i.test(e.message || '')) {
@@ -449,7 +462,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
           if (it.client_id === showFor) done('저장하지 못했어요', it.err, '⚠️');
         }
       }
-    } finally { S.busy = false; loadList(); }
+    } finally { S.busy = false; renderList(); if (added) loadList(); }   // 새로 저장된 것이 있을 때만 다시 받기
   }
 
   async function sendCounsel() {
@@ -469,7 +482,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
       }
     }
     if (ok) {
-      S.list.unshift({ kind: 'cs', seat: sn, reason: cs.reason, ret: `${+cs.day.slice(5, 7)}/${+cs.day.slice(8)} ${cs.time}`, time: kstHM(), local: true });
+      S.list.unshift({ kind: 'cs', seat: sn, reason: cs.reason, ret: `${+cs.day.slice(5, 7)}/${+cs.day.slice(8)} ${cs.time}`, time: kstHM(), at: Date.now(), local: true });
       let keep = []; try { keep = JSON.parse(ls.get('kioskCs') || '[]').filter(x => x.day === kstDay()); } catch (e) {}
       keep.unshift({ ...S.list[0], day: kstDay() }); ls.set('kioskCs', JSON.stringify(keep.slice(0, 30)));
       done(cs.reason === '상담 취소' ? '상담을 취소했어요' : '상담을 신청했어요', `${cs.teacher} 선생님 · ${+cs.day.slice(5, 7)}/${+cs.day.slice(8)} ${cs.time}${unsure ? ' (전송 확인은 못 했어요)' : ''}`);
@@ -478,26 +491,41 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   }
 
   // ---------- 오늘 기록 ----------
+  // 목록은 페이지를 열 때 · 저장한 뒤 · 취소한 뒤에만 받음 (안 쓸 때는 받지 않음). 못 받았으면 needList 로 30초 뒤 다시
   async function loadList() {
+    const seq = ++S.listSeq;
     try {
       const { data, error } = await db.rpc('kiosk_today', { p_floor: floorArg() });
       if (error) throw error;
+      if (seq !== S.listSeq) return;
+      S.needList = false; setNet(false);
       let cs = []; try { cs = JSON.parse(ls.get('kioskCs') || '[]').filter(x => x.day === kstDay()); } catch (e) {}
       S.list = [...cs, ...(data || [])].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
       renderList();
-    } catch (e) { if (isNetErr(e)) setNet(true); }
+    } catch (e) { if (seq !== S.listSeq) return; S.needList = true; if (isNetErr(e)) setNet(true); }
   }
+  // 넣은 지 몇 분 됐는지. 이 태블릿에서 보낸 시각 → 상담 신청 시각 → 서버가 준 시간(시:분) 순서로 봄
+  function ageMin(x) {
+    const at = sent.at[x.client_id] || (x.kind === 'cs' ? x.at : 0);
+    if (at) return (Date.now() - at) / 60000;
+    const m = /^(\d{1,2}):(\d{2})/.exec(x.time || ''); if (!m) return Infinity;
+    const n = kstNow(); return n.getUTCHours() * 60 + n.getUTCMinutes() + n.getUTCSeconds() / 60 - (+m[1] * 60 + +m[2]);
+  }
+  $('lt').textContent = LIST_MINUTES ? '방금 넣은 기록' : '오늘 이 층 태블릿 기록';
+  $('lsub').textContent = (LIST_MINUTES ? `최근 ${LIST_MINUTES}분 안에 넣은 것만 보여요. 목록에서 사라져도 기록은 저장돼 있어요. ` : '')
+    + `이동 · 교육점수는 ${UNDO_MINUTES}분 안에 취소할 수 있어요.`;
   function renderList() {
     const q = S.queue.map(x => ({ ...x, q: true }));
-    const all = [...q, ...S.list];
-    $('list').innerHTML = all.length ? all.slice(0, 60).map(x => {
+    const all = [...q, ...S.list.filter(x => !LIST_MINUTES || ageMin(x) < LIST_MINUTES)];   // 못 보낸 것 · 실패한 것(q)은 항상 보임
+    const html = all.length ? all.slice(0, 60).map(x => {
       const r = x.kind === 'edu' ? `<span class="e">${esc(x.reason)}</span> · ${esc(x.ret)}교시`
               : x.kind === 'cs' ? `<span class="c">${esc(x.reason)}</span> · ${esc(x.ret)}`
               : `${esc(x.reason === '기타' && x.note ? x.note : x.reason)} · ${x.ret === '복귀안함' ? '복귀안함' : esc(x.ret) + '교시 복귀'}`;
       const st = x.q ? (x.err ? `<span class="st err" title="${esc(x.err)}">실패</span><button type="button" class="ub" data-drop="${esc(x.client_id)}">지우기</button>` : '<span class="st wait">보내는 중</span>')
-               : x.can_undo ? `<button type="button" class="ub" data-undo="${esc(x.client_id)}">취소</button>` : '';
+               : x.can_undo && ageMin(x) < UNDO_MINUTES ? `<button type="button" class="ub" data-undo="${esc(x.client_id)}">취소</button>` : '';
       return `<div class="it"><span class="t">${esc(x.time)}</span><div class="m"><b>${esc(x.seat)}</b><div class="r">${r}</div>${x.err ? `<div class="r" style="color:var(--bad)">${esc(x.err)}</div>` : ''}</div>${st}</div>`;
-    }).join('') : '<div class="empty">오늘 넣은 기록이 아직 없어요</div>';
+    }).join('') : `<div class="empty">${LIST_MINUTES ? `최근 ${LIST_MINUTES}분 안에 넣은 기록이 없어요` : '오늘 넣은 기록이 아직 없어요'}</div>`;
+    if (html !== S.listHtml) { S.listHtml = html; $('list').innerHTML = html; }   // 바뀐 때만 다시 그림
   }
   $('list').addEventListener('click', (e) => {
     const u = e.target.closest('[data-undo]'), d = e.target.closest('[data-drop]');
@@ -539,9 +567,11 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     $('ppNow').textContent = cp ? `${cp}교시` : '1교시 전';
     if (S.day && S.day !== kstDay()) location.reload();     // 자정이 지나면 새로고침
     S.day = kstDay();
+    if (S.floor !== null) renderList();                     // 5분 지난 기록 · 취소 버튼 지우기 (서버에 묻지 않음)
   }
   setInterval(tick, 15000); tick();
-  setInterval(() => { if (S.floor === null) return; if (S.queue.length) flushQueue(); else if (document.visibilityState === 'visible') loadList(); }, 30000);
+  setInterval(() => { if (S.floor === null) return; if (S.queue.some(x => !x.err)) flushQueue(); else if (S.needList && document.visibilityState === 'visible') loadList(); }, 30000);
+  window.addEventListener('offline', () => setNet(true));
   window.addEventListener('online', () => { setNet(false); flushQueue(); });
 
   boot();
