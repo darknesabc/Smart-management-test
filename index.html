@@ -427,7 +427,7 @@ tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 #F59E0B} tr.lv-out td:first-c
   nav.tabs button{padding:0 12px}
   .abs-sec h3{flex-direction:column;align-items:flex-start;gap:2px}
   .datebox .d{flex:1}
-  .who .nm{display:none}
+  .who .nm,.who #whoJob{display:none}
   .search{margin-left:0;width:100%}
   .search input{flex:1;width:100%}
   .ctl.opt{display:none}
@@ -569,7 +569,7 @@ button.hm-n:hover{border-color:#C9CED6}
         <span class="d" id="dayText"></span>
         <button type="button" class="icon-btn" id="nextDay" aria-label="다음날">›</button>
         <button type="button" class="today-btn hidden" id="todayBtn">오늘</button>
-        <span class="who"><span class="nm" id="whoName"></span><button type="button" class="link-btn" id="pwBtn">비밀번호</button><button type="button" class="link-btn" id="logoutBtn">로그아웃</button></span>
+        <span class="who"><span class="nm" id="whoName"></span><span class="tch-b hidden" id="whoJob" style="margin:0"></span><button type="button" class="link-btn" id="pwBtn">비밀번호</button><button type="button" class="link-btn" id="logoutBtn">로그아웃</button></span>
       </div>
     </div>
     <nav class="subtabs" id="subNav" aria-label="세부 메뉴">
@@ -745,6 +745,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <div class="rep-status" id="clNotes" style="margin:8px 0 0"></div>
       <div id="clResult" style="margin-top:8px"></div>
     </section>
+    <section class="panel" id="clAdmit"></section>
     <div id="clBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </main>
 
@@ -797,11 +798,11 @@ button.hm-n:hover{border-color:#C9CED6}
       <button type="button" class="btn-dark" id="stAdd">한 명 추가</button>
       <button type="button" class="btn-line" id="stBulk">여러 명 붙여넣기</button>
       <button type="button" class="btn-line" id="stReload">새로고침</button>
-      <label class="ctl search" style="margin-left:auto"><span class="sr">검색</span><input type="search" id="stQ" placeholder="이름 · 아이디 · 층"></label>
+      <label class="ctl search" style="margin-left:auto"><span class="sr">검색</span><input type="search" id="stQ" placeholder="이름 · 아이디 · 직책 · 층"></label>
     </div>
     <p class="sms-note" id="stNote" style="margin:0"></p>
     <div id="stBody"></div>
-    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, 임시 비밀번호 다시 발급, 관리자 지정 · 해제, 사용 중지, <b>기능 권한(볼 수 있는 탭 · 업무일지 고치기)</b>을 정할 수 있어요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
+    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, <b>직책</b>, 임시 비밀번호 다시 발급, 관리자 지정 · 해제, 사용 중지, <b>기능 권한(볼 수 있는 탭 · 업무일지 고치기)</b>을 정할 수 있어요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
   </main>
 
   <main id="viewDiary" class="hidden">
@@ -1060,6 +1061,10 @@ button.hm-n:hover{border-color:#C9CED6}
     db.rpc('work_me').then(({ data, error }) => {          // managers 명단의 이름
       if (error || !data) return; $('whoName').textContent = data + ' 선생님';
       try { localStorage.setItem(key, data); } catch (e) {}
+    }).catch(() => {});
+    db.rpc('work_my_job').then(({ data, error }) => {      // 내 직책 (선생님 관리에서 정함, 60단계 SQL 전이면 표시 없음)
+      if (error || !data) return; S.job = data; $('whoJob').textContent = data; $('whoJob').classList.remove('hidden');
+      if (S.tab === 'home' && S.data) renderHome();
     }).catch(() => {});
     await loadPerm();
     await load(true);
@@ -3578,6 +3583,7 @@ button.hm-n:hover{border-color:#C9CED6}
       Object.keys(CL_KINDS).forEach(k => { if (!C.base[k] || C.base[k].src === 'server') C.base[k] = C.latest[k] ? { src: 'server', ...C.latest[k] } : null; });
     } catch (e) { if (C.key === key) C.err = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.'); }
     if (S.tab === 'close') renderClose();
+    loadAdmit(force);
   }
   // 1분마다: 다른 선생님이 명렬을 갱신했으면 다시 불러옴 (갱신 시각만 먼저 확인)
   async function pollCloseSync() {
@@ -3594,7 +3600,7 @@ button.hm-n:hover{border-color:#C9CED6}
                               : `<span>직접 고른 파일 <b>${esc(b.name)}</b>${what ? ' · ' + esc(what) : ''}</span>`;
   }
   function renderClose() {
-    const C = S.cl, D = C.data;
+    const C = S.cl, D = C.data; renderAdmit();
     $('clDay').value = C.day || '';
     const sy = D && D.sync;
     $('clSync').innerHTML = !D ? '' : sy
@@ -3783,6 +3789,234 @@ button.hm-n:hover{border-color:#C9CED6}
   $('clTest').onchange = (e) => { S.cl.test = e.target.checked; renderClose(); };
   $('clResult').addEventListener('click', (e) => { const b = e.target.closest('[data-cldl]'); if (b && S.cl.results[+b.dataset.cldl]) clDownload(S.cl.results[+b.dataset.cldl]); });
   $('clMake').onclick = clMake;
+
+  // ---------- 마감보고 › 입학예정자 안내문자 (59단계) ----------
+  //  종류: 마감일 12 · 1 · 2월 = 고1~고3 윈터 · N수 우선 / 3월부터 모두 정규반 (12월은 다음 해 것)
+  //  엑셀: 종류마다 등록한 양식의 머리글 아래에 학생을 한 줄씩. 다른 시트 · 서식은 그대로
+  const AD_KINDS = { winter: '윈터', first: '우선', regular: '정규반' };
+  const AD_FIELDS = { name: '이름', seat: '좌석', teacher: '담임', tphone: '담임 연락처', grade: '학년', cls: '반', id: '학번', school: '학교', gender: '성별', pphone: '학부모 연락처', phone: '학생 연락처', kind: '종류 (윈터 · 우선 · 정규반)', no: '번호 (1, 2, 3 …)' };
+  const AD_GUESS = [['tphone', /^(담임|선생님|교사).*(연락처|번호|전화|휴대폰|핸드폰|hp)/i], ['pphone', /(학부모|부모|보호자|어머니|모친).*(연락처|번호|전화|휴대폰|핸드폰|hp)/i], ['phone', /학생.*(연락처|번호|전화|휴대폰|핸드폰|hp)/i],
+    ['name', /^(이름|성명|학생명|학생이름|학생)$/], ['seat', /^(좌석|자리)(번호|코드)?$/], ['teacher', /^담임(명|이름|선생님|교사)?$/], ['id', /^학번$/], ['grade', /^학년$/], ['cls', /^(반|학반)$/], ['school', /^학교(명)?$/], ['gender', /^성별$/], ['no', /^(no\.?|번호|순번|연번)$/i]];
+  const AD_VARS = { '이름': 'name', '좌석': 'seat', '담임': 'teacher', '담임연락처': 'tphone', '학년': 'grade', '반': 'cls' };
+  // 샘플: 저장한 문구가 없을 때 수정 창에만 보임. 저장해야 복사할 수 있음
+  const adSample = (kind, day) => `[러셀대치 바른공부 자습전용관]\n\n${adYear(day)} ${AD_KINDS[kind]} 입학 안내\n\n{이름} 학생의 자습전용관 좌석과 담임을 안내드립니다.\n\n- 좌석: {좌석}\n- 담임: {담임}\n- 담임 연락처: {담임연락처}\n\n(여기에 안내할 내용을 적어 주세요)`;
+  const AD = S.ad = { data: null, key: '', kind: '', off: new Set(), err: '', busy: false };
+  const adWinter = (day) => [12, 1, 2].includes(+day.slice(5, 7));
+  const adYear = (day) => +day.slice(0, 4) + (day.slice(5, 7) === '12' ? 1 : 0);
+  const adKindOf = (x, day) => !adWinter(day) ? 'regular' : /^고\s*[123]/.test(x.grade || '') ? 'winter' : /N\s*수/i.test(x.grade || '') ? 'first' : '';
+  const adTitle = (kind, day) => `${adYear(day)} ${AD_KINDS[kind]} 안내문자`;
+  const adAll = () => clRows().roster.filter(x => x.status === '입학예정' && String(x.name || '').trim());
+  function adRow(x, kind) {
+    const D = AD.data || {}, s = (D.students || {})[String(x.id)] || {};
+    const r = { ...x, id: String(x.id ?? ''), kind: AD_KINDS[kind], tphone: (D.phones || {})[String(x.teacher || '').trim()] || '', phone: s.phone || '', pphone: s.pphone || '' };
+    r.sent = (D.sent || []).find(v => v.id === r.id && v.kind === kind) || null;
+    return r;
+  }
+  const adList = (kind) => adAll().filter(x => adKindOf(x, S.cl.day) === kind).map(x => adRow(x, kind)).sort((a, b) => String(a.seat).localeCompare(String(b.seat), 'ko', { numeric: true }));
+  const adPicked = (kind) => adList(kind).filter(r => !r.sent && !AD.off.has(r.id));
+  const adFill = (body, r) => String(body || '').replace(/\{\s*([^{}]+?)\s*\}/g, (m, k) => { const f = AD_VARS[k.replace(/\s/g, '')]; return f ? String(r[f] ?? '') : m; });
+  const adBadVars = (body) => [...new Set([...String(body || '').matchAll(/\{\s*([^{}]+?)\s*\}/g)].map(m => m[1]).filter(k => !AD_VARS[k.replace(/\s/g, '')]))];
+  async function loadAdmit(force) {
+    if (!S.cl.data) return;
+    const ids = adAll().map(x => String(x.id ?? '')).filter(Boolean), key = ids.join();
+    if (!force && AD.data && AD.key === key) return;
+    AD.key = key;
+    try {
+      const { data, error } = await db.rpc('work_admit_data', { p_ids: ids }); if (error) throw error;
+      if (AD.key !== key) return; AD.data = data || {}; AD.err = '';
+    } catch (e) { if (AD.key !== key) return; AD.err = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : /work_admit_data/.test(e.message || '') ? '아직 준비되지 않았어요. work_step59 SQL을 먼저 실행해 주세요.' : (e.message || '불러오지 못했어요.'); }
+    renderAdmit();
+  }
+  function renderAdmit() {
+    const box = $('clAdmit'); if (!box) return;
+    const day = S.cl.day; if (!S.cl.data || !day) { box.innerHTML = ''; return; }
+    const kinds = Object.keys(AD_KINDS), on = adWinter(day) ? ['winter', 'first'] : ['regular'];
+    if (!AD.kind || AD.day !== day.slice(0, 7)) { AD.kind = on[0]; AD.day = day.slice(0, 7); }
+    const head = `<h2>입학예정자 안내문자</h2><p class="sms-note" style="margin:0 0 8px">명렬 상태가 <b>입학예정</b>인 학생이에요. ${adWinter(day) ? '12월~2월 마감일은 고1~고3 = <b>윈터</b>, N수 = <b>우선</b>이에요.' : '3월부터는 모두 <b>정규반</b>이에요.'} 여기서 문자가 나가지는 않아요. 엑셀을 내려받아 문자 사이트에서 보내 주세요.</p>`;
+    if (AD.err) { box.innerHTML = head + `<p class="sms-note warn">${esc(AD.err)}</p>`; return; }
+    if (!AD.data) { box.innerHTML = head + '<div class="empty-note">불러오는 중…</div>'; return; }
+    const k = AD.kind, list = adList(k), pick = adPicked(k), t = (AD.data.tpl || {})[k] || {}, body = t.body || '';
+    const odd = adAll().filter(x => !adKindOf(x, day)), sentN = list.filter(r => r.sent).length;
+    const need = [...new Set(pick.filter(r => r.teacher && !r.tphone).map(r => r.teacher))];
+    const cols = Object.values((t.map && t.map.cols) || {}), lack = (f) => pick.filter(r => !String(r[f] || '').trim()).length;
+    const w = [];
+    if (odd.length) w.push(`학년이 고1~고3 · N수가 아니라 어디에도 안 들어간 학생 ${odd.length}명: ${odd.map(x => `${esc(x.seat)} ${esc(x.name)}${x.grade ? ` (${esc(x.grade)})` : ' (학년 빈칸)'}`).join(', ')} → 층 탭에서 학년을 고치고 [명렬 갱신]`);
+    if (need.length) w.push(`연락처가 없는 담임 ${need.length}명: ${need.map(esc).join(', ')} → [담임 연락처]에서 넣어 주세요`);
+    [['seat', '좌석'], ['teacher', '담임']].concat(cols.includes('pphone') ? [['pphone', '학부모 연락처']] : [], cols.includes('phone') ? [['phone', '학생 연락처']] : []).forEach(([f, l]) => { const n = lack(f); if (n) w.push(`${l}이(가) 비어 있는 학생 ${n}명`); });
+    const bad = adBadVars(body); if (bad.length) w.push(`문자 내용에 모르는 자리가 있어요: ${bad.map(v => esc(`{${v}}`)).join(', ')}`);
+    const red = (v) => v ? esc(v) : '<span style="color:var(--late)">비어 있음</span>';
+    box.innerHTML = head + `<div class="toolbar" style="margin:0 0 8px"><div class="pills">${kinds.map(q => `<button type="button" data-adk="${q}" class="${q === k ? 'on' : ''}" aria-pressed="${q === k}" style="padding:0 12px">${AD_KINDS[q]} ${adList(q).length}명</button>`).join('')}</div>
+        <button type="button" class="btn-line" data-ada="phones" style="margin-left:auto">담임 연락처</button></div>
+      <div class="cl-base"><b>문자 내용</b>${body ? `<span class="ok">${esc(adTitle(k, day))}</span> <small style="color:var(--mute)">${esc(t.body_by || '')} ${esc(t.body_at || '')} 저장</small>` : '<span class="warn">샘플 문구만 있어요. 고쳐서 저장해 주세요</span>'}
+        <span class="cl-base-acts">${body ? '<button type="button" class="btn-line" data-ada="copy">문구 복사</button>' : ''}<button type="button" class="btn-line" data-ada="body">${body ? '보기 · 수정' : '샘플 보고 수정'}</button></span></div>
+      <div class="cl-base"><b>엑셀 양식</b>${t.path ? `<span class="ok">${esc(t.name)}</span> <small style="color:var(--mute)">${esc(t.form_by || '')} ${esc(t.form_at || '')} 등록</small>` : '<span class="warn">아직 없어요</span>'}
+        <span class="cl-base-acts"><label class="btn-line">${t.path ? '양식 바꾸기' : '양식 등록'}<input type="file" accept=".xlsx,.xls" class="sr" data-adform></label></span></div>
+      ${w.length ? `<p class="sms-note warn" style="margin:8px 0 0">${w.join('<br>')}</p>` : ''}
+      <div class="toolbar" style="margin:10px 0">
+        <span style="font-weight:700">고른 학생 ${pick.length}명</span>${sentN ? `<small style="color:var(--mute)">보냄 ${sentN}명은 빼요</small>` : ''}
+        <button type="button" class="btn-line" data-ada="sent" style="margin-left:auto" ${pick.length ? '' : 'disabled'}>고른 학생 보냄 표시</button>
+        <button type="button" class="btn-dark" data-ada="xlsx" ${pick.length && t.path && !AD.busy ? '' : 'disabled'}>${AD.busy ? '만드는 중…' : `${AD_KINDS[k]} 엑셀 내려받기`}</button></div>
+      ${list.length ? `<div class="tbox" style="max-height:440px"><table class="sheet"><thead><tr><th><input type="checkbox" data-adall aria-label="모두 고르기" ${pick.length && pick.length === list.length - sentN ? 'checked' : ''}></th>${['좌석', '이름', '학년', '반', '담임', '담임 연락처', ''].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr>
+        <td><input type="checkbox" data-adid="${esc(r.id)}" aria-label="${esc(r.name)} 고르기" ${r.sent ? 'disabled' : AD.off.has(r.id) ? '' : 'checked'}></td><td class="num"><b>${red(r.seat)}</b></td><td><b>${esc(r.name)}</b></td><td>${red(r.grade)}</td><td>${esc(r.cls)}</td><td>${red(r.teacher)}</td><td class="num">${red(r.tphone)}</td>
+        <td>${r.sent ? `<span class="st">보냄 ${esc(r.sent.at)} ${esc(r.sent.by)}</span> <button type="button" class="btn-line" style="min-height:32px" data-adundo="${esc(r.id)}">취소</button>` : `<button type="button" class="btn-line" style="min-height:32px" data-adcopy="${esc(r.id)}" ${body ? '' : 'disabled'}>문자 복사</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<div style="padding:16px;color:var(--sub)">${AD_KINDS[k]} 대상인 입학예정 학생이 없어요.</div>`}`;
+  }
+  // 창 (문자 내용 · 담임 연락처 · 양식 칸 맞추기)
+  function adDlg(title, sub, html, onSave, saveText = '저장') {
+    const d = $('smsDlg');
+    d.innerHTML = `<div class="sheet-box" style="max-width:640px"><div class="grab"></div><div class="sh-head"><div><div class="t1">${esc(sub)}</div><div class="t2">${esc(title)}</div></div></div>${html}
+      <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-adx style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-ads>${saveText}</button></div></div>`;
+    d.classList.remove('hidden');
+    const close = () => { d.classList.add('hidden'); d.innerHTML = ''; };
+    d.onclick = async (ev) => {
+      if (ev.target.closest('[data-adx]')) return close();
+      const b = ev.target.closest('[data-ads]'); if (!b) return;
+      b.disabled = true;
+      try { if (await onSave(d) !== false) close(); else b.disabled = false; }
+      catch (e) { b.disabled = false; toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '저장하지 못했어요.'), { err: true }); }
+    };
+    return d;
+  }
+  const adRpc = async (fn, args) => { const { error } = await db.rpc(fn, args); if (error) throw error; };
+  function adEditBody() {
+    const k = AD.kind, t = (AD.data.tpl || {})[k] || {}, ex = adList(k)[0];
+    const d = adDlg(adTitle(k, S.cl.day), '모든 선생님이 같이 써요', `<p class="sms-note" style="margin:0">${Object.keys(AD_VARS).map(v => `<b>{${v}}</b>`).join(' ')} 자리는 학생마다 자동으로 바뀌어요.</p>
+      <textarea id="adBody" maxlength="4000" style="min-height:260px;border:1px solid #D5D9E0;border-radius:12px;padding:12px;font-size:14px;line-height:1.5;resize:vertical">${esc(t.body || adSample(k, S.cl.day))}</textarea>
+      <div><b style="font-size:13px">미리보기${ex ? ` · ${esc(ex.seat)} ${esc(ex.name)}` : ''}</b><pre id="adPrev" style="white-space:pre-wrap;background:#F6F7F9;border-radius:12px;padding:12px;margin:6px 0 0;font:inherit;font-size:14px"></pre></div>`,
+      async () => {
+        const body = $('adBody').value, bad = adBadVars(body);
+        if (!body.trim() && !confirm('문자 내용이 비어 있어요. 비운 채로 저장할까요?')) return false;
+        if (bad.length && !confirm(`모르는 자리가 있어요: ${bad.map(v => `{${v}}`).join(', ')}\n그대로 문자에 나가요. 저장할까요?`)) return false;
+        await adRpc('work_admit_body_set', { p_kind: k, p_body: body }); toast('문자 내용을 저장했어요.'); loadAdmit(true);
+      });
+    const pv = () => { $('adPrev').textContent = ex ? adFill($('adBody').value, ex) : $('adBody').value; };
+    d.querySelector('#adBody').oninput = pv; pv();
+  }
+  function adEditPhones() {
+    const P = AD.data.phones || {}, live = clRows().roster;
+    const ts = [...new Set(live.map(x => String(x.teacher || '').trim()).filter(Boolean).concat(Object.keys(P)))].sort((a, b) => a.localeCompare(b, 'ko'));
+    const d = adDlg('담임 연락처', '마감보고 탭을 쓰는 선생님만 볼 수 있어요', `<details><summary style="cursor:pointer;font-weight:700;font-size:14px">한꺼번에 붙여 넣기</summary>
+        <p class="sms-note" style="margin:6px 0">한 줄에 한 명씩 <b>이름 번호</b>. 엑셀 두 칸을 복사해 붙여도 돼요.</p>
+        <textarea id="adPaste" style="width:100%;min-height:90px;border:1px solid #D5D9E0;border-radius:12px;padding:10px;font-size:14px"></textarea>
+        <button type="button" class="btn-line" id="adPasteBtn">아래 칸에 채우기</button><span id="adPasteMsg" class="sms-note" style="margin-left:8px"></span></details>
+      <div style="display:grid;grid-template-columns:minmax(80px,auto) 1fr;gap:6px 10px;align-items:center">${ts.map(t => `<label for="adp_${esc(t)}" style="font-weight:700">${esc(t)}</label><input class="sms-in num" id="adp_${esc(t)}" data-adp="${esc(t)}" value="${esc(P[t] || '')}" maxlength="40" inputmode="tel" placeholder="010-0000-0000">`).join('')}</div>`,
+      async () => {
+        const o = {}; d.querySelectorAll('[data-adp]').forEach(i => { if (i.value.trim() !== (P[i.dataset.adp] || '')) o[i.dataset.adp] = i.value.trim(); });
+        if (Object.keys(o).length) { await adRpc('work_admit_phone_set', { p_phones: o }); toast('담임 연락처를 저장했어요.'); loadAdmit(true); }
+      });
+    d.querySelector('#adPasteBtn').onclick = () => {
+      const miss = []; let n = 0;
+      $('adPaste').value.split(/\r?\n/).forEach(l => {
+        const m = /^\s*(.+?)[\s,:]+(\+?\d[\d\s().-]{6,})\s*$/.exec(l); if (!m) { if (l.trim()) miss.push(l.trim()); return; }
+        const nm = m[1].trim(), i = [...d.querySelectorAll('[data-adp]')].find(v => v.dataset.adp === nm) || [...d.querySelectorAll('[data-adp]')].find(v => v.dataset.adp === nm.replace(/\s*(선생님|쌤|T)$/i, ''));
+        if (i) { const g = m[2].replace(/\D/g, ''); i.value = /^01\d{9}$/.test(g) ? g.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3') : /^1\d{9}$/.test(g) ? ('0' + g).replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3') : m[2].trim(); n++; } else miss.push(nm);
+      });
+      $('adPasteMsg').textContent = `${n}명 채움${miss.length ? ` · 명렬에 없는 이름: ${miss.join(', ')}` : ''}. 저장을 눌러야 남아요.`;
+    };
+  }
+  // 엑셀 열기 (첫 번째로 머리글이 잘 맞는 시트)
+  async function adOpen(buf) {
+    const zip = await (await loadJSZip()).loadAsync(buf);
+    const read = async (p) => { const f = zip.file(p); if (!f) throw new Error('엑셀 파일을 읽지 못했어요. 엑셀에서 .xlsx로 다시 저장해 주세요.'); return f.async('string'); };
+    const wb = xlParse(await read('xl/workbook.xml')), rels = {};
+    [...xlParse(await read('xl/_rels/workbook.xml.rels')).documentElement.children].forEach(r => { rels[r.getAttribute('Id')] = r.getAttribute('Target'); });
+    let sst = [];
+    if (zip.file('xl/sharedStrings.xml')) sst = [...xlParse(await read('xl/sharedStrings.xml')).getElementsByTagNameNS(XL_NS, 'si')].map(si => [...si.getElementsByTagNameNS(XL_NS, 't')].filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join(''));
+    const sheets = [];
+    for (const s of wb.getElementsByTagNameNS(XL_NS, 'sheet')) {
+      const t = rels[s.getAttributeNS(XL_REL, 'id') || s.getAttribute('r:id')] || '', path = t.startsWith('/') ? t.slice(1) : 'xl/' + t.replace(/^\.\//, '');
+      if (/worksheets\//.test(path) && zip.file(path)) sheets.push({ name: s.getAttribute('name'), path, S: xlSheetObj(xlParse(await read(path))) });
+    }
+    return { zip, sst, sheets };
+  }
+  const adHeads = (B, sh, r) => { const row = sh.S.rows.get(r), o = []; if (row) [...row.children].forEach(c => { const col = /^[A-Z]+/.exec(c.getAttribute('r') || ''); const v = col && String(xlGet(sh.S, col[0] + r, B.sst)).replace(/\s+/g, ' ').trim(); if (v) o.push([col[0], v]); }); return o; };
+  const adGuess = (h) => { const v = h.replace(/[\s_*()\[\]]/g, ''); return (AD_GUESS.find(([, re]) => re.test(v)) || [''])[0]; };
+  function adFindHead(B) {
+    let best = null;
+    B.sheets.forEach((sh, si) => { for (const r of [...sh.S.rows.keys()].filter(v => v <= 30)) { const n = new Set(adHeads(B, sh, r).map(([, h]) => adGuess(h)).filter(Boolean)).size; if (n && (!best || n > best.n)) best = { si, r, n }; } });
+    return best || { si: 0, r: 1, n: 0 };
+  }
+  const adBelow = (B, sh, r) => [...sh.S.rows.entries()].filter(([q, row]) => q > r && [...row.children].some(c => c.getAttribute('r') && !xlHasF(sh.S, c.getAttribute('r')) && xlGet(sh.S, c.getAttribute('r'), B.sst) !== ''));
+  async function adPickForm(f) {
+    if (!f) return;
+    try {
+      let buf = await f.arrayBuffer();
+      if (/\.xls$/i.test(f.name)) { const X = await loadXlsx(); buf = X.write(X.read(buf, { type: 'array' }), { type: 'array', bookType: 'xlsx' }); }
+      const B = await adOpen(buf); if (!B.sheets.length) throw new Error('시트가 없는 파일이에요.');
+      let { si, r } = adFindHead(B);
+      const k = AD.kind;
+      const inner = () => {
+        const sh = B.sheets[si], hs = adHeads(B, sh, r), n = adBelow(B, sh, r).length;
+        return `<div style="display:flex;gap:8px;flex-wrap:wrap"><label class="ctl">시트 <select id="adSh" class="sms-in" style="width:auto">${B.sheets.map((s, i) => `<option value="${i}" ${i === si ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
+          <label class="ctl">머리글 행 <input id="adHr" type="number" min="1" max="200" value="${r}" class="sms-in" style="width:90px"></label></div>
+          ${n ? `<p class="sms-note warn" style="margin:0">머리글 아래에 내용이 ${n}줄 있어요. 예시로 보고 <b>지운 뒤</b> 등록해요. (원래 파일은 그대로)</p>` : ''}
+          ${hs.length ? `<div style="display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:6px 10px;align-items:center">${hs.map(([c, h]) => `<label for="adm_${c}"><small style="color:var(--mute)">${c}열</small> <b>${esc(h)}</b></label><select class="sms-in" id="adm_${c}" data-adm="${c}"><option value="">비워 둠</option>${Object.entries(AD_FIELDS).map(([v, l]) => `<option value="${v}" ${adGuess(h) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`).join('')}</div>` : '<p class="sms-note warn">이 행에는 머리글이 없어요. 머리글 행을 바꿔 주세요.</p>'}`;
+      };
+      const d = adDlg('엑셀 칸 맞추기', `${AD_KINDS[k]} 양식 · ${f.name}`, `<p class="sms-note" style="margin:0">양식의 칸마다 무엇을 넣을지 확인해 주세요.</p><div id="adMap" style="display:flex;flex-direction:column;gap:12px">${inner()}</div>
+        <label class="chk"><input type="checkbox" id="adAllK"> 윈터 · 우선 · 정규반 모두 이 양식으로</label>`,
+        async () => {
+          const cols = {}; d.querySelectorAll('[data-adm]').forEach(s => { if (s.value) cols[s.dataset.adm] = s.value; });
+          if (!Object.values(cols).includes('name') && !confirm('이름 칸이 없어요. 그대로 등록할까요?')) return false;
+          if (!Object.keys(cols).length) { toast('넣을 칸을 하나 이상 골라 주세요.', { err: true }); return false; }
+          const sh = B.sheets[si];
+          adBelow(B, sh, r).forEach(([, row]) => [...row.children].forEach(c => c.getAttribute('r') && xlSet(sh.S, c.getAttribute('r'), '')));
+          B.zip.file(sh.path, xlOut(sh.S.doc));
+          const blob = await B.zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: XL_MIME });
+          for (const q of $('adAllK').checked ? Object.keys(AD_KINDS) : [k]) {
+            const path = `admit/${q}.xlsx`, up = await db.storage.from(CL_BUCKET).upload(path, blob, { upsert: true, contentType: XL_MIME }); if (up.error) throw up.error;
+            await adRpc('work_admit_form_set', { p_kind: q, p_path: path, p_name: f.name, p_map: { sheet: sh.name, head: r, cols } });
+          }
+          toast('엑셀 양식을 등록했어요.'); loadAdmit(true);
+        }, '등록');
+      d.querySelector('#adMap').addEventListener('change', (e) => {
+        if (e.target.id === 'adSh') si = +e.target.value; else if (e.target.id === 'adHr') r = Math.max(1, +e.target.value || 1); else return;
+        $('adMap').innerHTML = inner();
+      });
+    } catch (e) { toast(e.message || '양식을 읽지 못했어요.', { err: true }); }
+  }
+  const XL_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  async function adBuild(buf, map, rows) {
+    const B = await adOpen(buf), sh = B.sheets.find(s => s.name === map.sheet); if (!sh) throw new Error(`양식에 '${map.sheet}' 시트가 없어요. 양식을 다시 등록해 주세요.`);
+    const first = map.head + 1; let skip = 0;
+    rows.forEach((x, i) => Object.entries(map.cols).forEach(([c, f]) => {
+      const v = f === 'no' ? i + 1 : f === 'id' ? xlNum(x.id) : String(x[f] ?? '');
+      if (!xlSet(sh.S, c + (first + i), v, c + first)) skip++;
+    }));
+    const dim = sh.S.doc.getElementsByTagNameNS(XL_NS, 'dimension')[0]; if (dim) dim.remove();
+    B.zip.file(sh.path, xlOut(sh.S.doc));
+    return { blob: await B.zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: XL_MIME }), skip };
+  }
+  async function adDownload() {
+    const k = AD.kind, day = S.cl.day, t = (AD.data.tpl || {})[k] || {}, rows = adPicked(k); if (AD.busy || !t.path || !rows.length) return;
+    AD.busy = true; renderAdmit();
+    try {
+      const { data, error } = await db.storage.from(CL_BUCKET).download(t.path); if (error) throw new Error('엑셀 양식을 받지 못했어요: ' + (error.message || ''));
+      const { blob, skip } = await adBuild(await data.arrayBuffer(), t.map, rows);
+      clDownload({ blob, name: `${adTitle(k, day)}_${day.replace(/-/g, '')}.xlsx` });
+      toast(`${AD_KINDS[k]} ${rows.length}명 엑셀을 내려받았어요. 문자를 보낸 뒤 [보냄 표시]를 눌러 주세요.${skip ? ` (수식이 있는 칸 ${skip}개는 안 바꿈)` : ''}`);
+    } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '만들지 못했어요.'), { err: true }); }
+    AD.busy = false; renderAdmit();
+  }
+  async function adSent(ids, on) {
+    try { await adRpc('work_admit_sent_set', { p_ids: ids, p_kind: AD.kind, p_on: on }); toast(on ? `${ids.length}명을 보냄으로 표시했어요.` : '보냄 표시를 취소했어요.'); await loadAdmit(true); }
+    catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '저장하지 못했어요.'), { err: true }); }
+  }
+  $('clAdmit').addEventListener('change', (e) => {
+    const f = e.target.closest('[data-adform]'); if (f) { adPickForm(f.files[0]); f.value = ''; return; }
+    const one = e.target.closest('[data-adid]'), all = e.target.closest('[data-adall]');
+    if (one) AD.off[one.checked ? 'delete' : 'add'](one.dataset.adid);
+    else if (all) adList(AD.kind).forEach(r => AD.off[all.checked ? 'delete' : 'add'](r.id));
+    else return;
+    const y = $('clAdmit').querySelector('.tbox')?.scrollTop || 0; renderAdmit(); const b = $('clAdmit').querySelector('.tbox'); if (b) b.scrollTop = y;
+  });
+  $('clAdmit').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.adk) { AD.kind = b.dataset.adk; return renderAdmit(); }
+    if (b.dataset.adcopy) { const r = adList(AD.kind).find(x => x.id === b.dataset.adcopy); return r && copyText(adFill(AD.data.tpl[AD.kind].body, r), `${r.name} 학생 문자를 복사했어요.`); }
+    if (b.dataset.adundo) return adSent([b.dataset.adundo], false);
+    const a = b.dataset.ada;
+    if (a === 'body') adEditBody(); else if (a === 'copy') copyText(AD.data.tpl[AD.kind].body, `${AD_KINDS[AD.kind]} 문구를 복사했어요. {이름} 같은 자리는 그대로예요.`); else if (a === 'phones') adEditPhones(); else if (a === 'xlsx') adDownload();
+    else if (a === 'sent') { const p = adPicked(AD.kind); if (confirm(`${AD_KINDS[AD.kind]} ${p.length}명을 '보냄'으로 표시할까요?\n다음 엑셀부터 빠져요. (취소할 수 있어요)`)) adSent(p.map(r => r.id), true); }
+  });
 
   // ---------- 등원 현황 ----------
   function renderStat() {
@@ -4516,7 +4750,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const pLabel = P < 0 ? '아직 시작 전' : isToday() ? `지금 ${PT[P][0]}교시 (${PT[P][1]}~${PT[P][2]})` : S.day < S.today ? '하루 마감 기준' : '';
     const nm = ($('whoName').textContent || '').replace(/ 선생님$/, '');
     const out = [];
-    out.push(`<div class="hm-greet"><h1>${esc(nm)} 선생님, 안녕하세요</h1><span>${esc(dayLabel(S.day))} · ${esc(pLabel)} · ${F}층${isToday() ? '' : ' · <b style="color:var(--late)">오늘이 아닌 날을 보는 중</b>'}</span></div>`);
+    out.push(`<div class="hm-greet"><h1>${esc(nm)} 선생님, 안녕하세요</h1>${S.job ? `<span class="tch-b" style="margin:0;color:#3730A3">${esc(S.job)}</span>` : ''}<span>${esc(dayLabel(S.day))} · ${esc(pLabel)} · ${F}층${isToday() ? '' : ' · <b style="color:var(--late)">오늘이 아닌 날을 보는 중</b>'}</span></div>`);
 
     // ── 오늘 할 것 ──
     const todo = [];
@@ -4662,14 +4896,17 @@ button.hm-n:hover{border-color:#C9CED6}
     T.at = Date.now();
     if (!T.list) renderStaff();
     try {
-      const [d, pm] = await Promise.all([staffCall('list'), db.rpc('work_staff_perm_all').then(r => r, () => ({ error: true }))]);
+      const [d, pm, jb] = await Promise.all([staffCall('list'), db.rpc('work_staff_perm_all').then(r => r, () => ({ error: true })), db.rpc('work_staff_job_all').then(r => r, () => ({ error: true }))]);
       T.list = d.list || []; T.me = d.me || ''; T.err = '';
       T.perm = pm && !pm.error ? Object.fromEntries((pm.data || []).map(p => [p.id, p])) : null;   // null = 40단계 SQL 전
+      T.job = jb && !jb.error ? (jb.data || {}) : null;                                              // null = 60단계 SQL 전
     }
     catch (e) { T.err = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : e.message; }
     if (S.tab === 'staff') renderStaff();
   }
   const stTime = (t) => { if (!t) return ''; const d = new Date(Date.parse(t) + 9 * 3600e3).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; };
+  const stJob = (x) => (S.st.job && S.st.job[x.id]) || '';
+  const stJobTag = (x) => stJob(x) ? ` <span class="tch-b" style="margin:0 0 0 4px">${esc(stJob(x))}</span>` : '';
   function stBadges(x) {
     const p = !x.admin && S.st.perm && S.st.perm[x.id];
     return `${x.admin ? '<span class="tch-b" style="margin:0 4px 0 0">관리자</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && p.lecture === false ? '<span class="tch-b ext" style="margin:0 4px 0 0">단과 엑셀 끔</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
@@ -4678,15 +4915,15 @@ button.hm-n:hover{border-color:#C9CED6}
     const T = S.st;
     if (!T.list) { $('stBody').innerHTML = `<div class="empty-note" ${T.err ? 'style="color:var(--late)"' : ''}>${esc(T.err || '불러오는 중…')}</div>`; $('stNote').textContent = ''; return; }
     const q = T.q.trim().toLowerCase();
-    const list = T.list.filter(x => !q || [x.name, x.id, x.floor ? x.floor + '층' : ''].join(' ').toLowerCase().includes(q));
+    const list = T.list.filter(x => !q || [x.name, x.id, stJob(x), x.floor ? x.floor + '층' : ''].join(' ').toLowerCase().includes(q));
     const on = T.list.filter(x => !x.disabled).length;
     $('stNote').textContent = `선생님 계정 ${T.list.length}개 (사용 중 ${on} · 사용 중지 ${T.list.length - on})${q ? ` · 검색 ${list.length}개` : ''}${T.err ? ' · ' + T.err : ''}`;
     if (!list.length) { $('stBody').innerHTML = `<div class="empty-note">${T.list.length ? '검색에 맞는 선생님이 없어요.' : '아직 선생님 계정이 없어요.'}</div>`; return; }
     $('stBody').innerHTML = S.wide
       ? `<div class="tbox"><table class="sheet lf-t"><thead><tr><th>이름</th><th>아이디</th><th>층</th><th>상태</th><th>마지막 로그인</th><th>만든 날</th></tr></thead><tbody>${list.map(x => `
-          <tr data-lf="${esc(x.id)}" style="${x.disabled ? 'opacity:.55' : ''}"><td><button type="button" class="name-btn">${esc(x.name || '(이름 없음)')}</button>${x.id === T.me ? ' <small class="meta2">나</small>' : ''}</td><td class="num">${esc(x.id)}</td><td>${x.floor ? x.floor + '층' : ''}</td>
+          <tr data-lf="${esc(x.id)}" style="${x.disabled ? 'opacity:.55' : ''}"><td><button type="button" class="name-btn">${esc(x.name || '(이름 없음)')}</button>${stJobTag(x)}${x.id === T.me ? ' <small class="meta2">나</small>' : ''}</td><td class="num">${esc(x.id)}</td><td>${x.floor ? x.floor + '층' : ''}</td>
           <td>${stBadges(x)}</td><td class="num">${esc(stTime(x.last_login) || '없음')}</td><td class="num">${esc(stTime(x.created_at).split(' ')[0])}${x.created_by ? ` <small class="meta2">${esc(x.created_by)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>`
-      : `<div class="mlist">${list.map(x => `<div class="ex-card" data-lf="${esc(x.id)}" style="${x.disabled ? 'opacity:.55' : ''}"><div class="ex-h"><button type="button" class="name-btn">${esc(x.name || '(이름 없음)')}</button><span class="meta2">${esc(x.id)}${x.floor ? ' · ' + x.floor + '층' : ''}</span><span style="margin-left:auto">${stBadges(x)}</span></div>
+      : `<div class="mlist">${list.map(x => `<div class="ex-card" data-lf="${esc(x.id)}" style="${x.disabled ? 'opacity:.55' : ''}"><div class="ex-h"><button type="button" class="name-btn">${esc(x.name || '(이름 없음)')}</button>${stJobTag(x)}<span class="meta2">${esc(x.id)}${x.floor ? ' · ' + x.floor + '층' : ''}</span><span style="margin-left:auto">${stBadges(x)}</span></div>
           <div class="meta2">마지막 로그인 ${esc(stTime(x.last_login) || '없음')}</div></div>`).join('')}</div>`;
   }
   // 붙여 넣은 글 → [아이디, 이름, 층] 줄 (엑셀 칸 구분 = 탭, 쉼표도 됨)
@@ -4786,11 +5023,14 @@ button.hm-n:hover{border-color:#C9CED6}
         ${mine ? '' : `<button type="button" class="btn-line" data-a="${x.disabled ? 'enable' : 'disable'}" style="${x.disabled ? '' : 'color:var(--late)'}">${x.disabled ? '사용 중지 해제' : '사용 중지'}</button>`}
         ${!mine && x.disabled ? '<button type="button" class="btn-line" data-a="delete" style="color:var(--late);border-color:#FCA5A5">계정 삭제</button>' : ''}</div>
         <p class="sms-note" style="margin:0">사용 중지하면 그 계정은 로그인이 막혀요(이미 열린 화면은 최대 1시간 안에 막힘). 기록은 그대로 남고, 언제든 해제할 수 있어요.${mine ? '' : ' <b>삭제</b>는 사용 중지한 계정에만 나오고, 되돌릴 수 없어요. 예전 기록에 남은 이름은 지워지지 않아요.'}</p></div>
+      ${jobSection(x)}
       ${permSection(x)}
       <div style="display:flex"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button></div>`, 560);
     d.classList.remove('hidden');
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      if (ev.target.closest('[data-job]')) return jobPick(x, ev.target.closest('[data-job]').dataset.job);
+      if (ev.target.closest('[data-jsave]')) return jobSave(x, ev.target.closest('[data-jsave]'));
       if (ev.target.closest('[data-preset]')) return permPreset(ev.target.closest('[data-preset]').dataset.preset);
       if (ev.target.closest('[data-psave]')) return permSave(x, ev.target.closest('[data-psave]'));
       const b = ev.target.closest('[data-a]'); if (!b || b.disabled) return;
@@ -4829,13 +5069,50 @@ button.hm-n:hover{border-color:#C9CED6}
   const PERM_PRESET = {
     basic: { off: ['close', 'left'], edit: [] },                            // 일반 담임
     lead:  { off: [], edit: ['duty', 'plan', 'lecture'] },                  // 파트장
+    vice:  { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 부원장 (모든 탭 + 고치기 전부, 선생님 관리는 관리자만)
     all:   { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 전체
   };
+  // 직책: 이름 옆에 나오는 표시 (work_staff_job). 고르면 아래 권한 체크도 그 직책에 맞춰 줘요 → [저장]을 눌러야 적용
+  const JOBS = [['', '일반 담임', 'basic'], ['파트장', '파트장', 'lead'], ['부원장', '부원장', 'vice']];
+  function jobSection(x) {
+    if (!S.st.job) return '<div class="sh-sec"><div class="h">직책</div><p class="sms-note" style="margin:0;color:var(--late)">직책 SQL(work_step60)을 먼저 실행해 주세요.</p></div>';
+    const j = stJob(x), canPerm = !x.admin && S.st.perm;
+    return `<div class="sh-sec"><div class="h">직책 (이름 옆에 나와요)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${JOBS.map(([v, l]) => `<button type="button" class="${v === j ? 'btn-dark' : 'btn-line'} pl-sm" data-job="${esc(v)}" aria-pressed="${v === j}">${l}</button>`).join('')}
+        <input class="sms-in" id="stJob" maxlength="10" value="${esc(j)}" placeholder="직접 입력 (빈칸 = 표시 없음)" aria-label="직책 직접 입력" style="flex:1;min-width:150px;height:36px"></div>
+      <p class="sms-note" id="stJobNote" style="margin:0">${canPerm ? '버튼을 누르면 아래 권한 체크도 그 직책에 맞게 바뀌어요. 직접 입력은 표시만 바뀌어요. 맨 아래 <b>[직책 · 권한 저장]</b>을 눌러야 적용돼요.' : '관리자는 이미 모든 권한이 있어서 직책은 표시만 해요.'}</p>
+      ${canPerm ? '' : '<div style="display:flex"><button type="button" class="btn-dark" data-jsave style="margin-left:auto">직책 저장</button></div>'}</div>`;
+  }
+  function jobMark() {
+    const v = $('stJob') ? $('stJob').value.trim() : null; if (v === null) return;
+    document.querySelectorAll('#smsDlg [data-job]').forEach(b => { const on = b.dataset.job === v; b.classList.toggle('btn-dark', on); b.classList.toggle('btn-line', !on); b.setAttribute('aria-pressed', on); });
+  }
+  document.addEventListener('input', (ev) => { if (ev.target.id === 'stJob') jobMark(); });
+  function jobPick(x, v) {
+    $('stJob').value = v; jobMark();
+    if (!document.querySelector('#smsDlg [data-psave]')) return;
+    const J = JOBS.find(a => a[0] === v); permPreset(J[2]);
+    $('stJobNote').innerHTML = `아래 권한 체크를 <b>${esc(J[1])}</b> 기준으로 맞췄어요. 확인하고 맨 아래 <b>[직책 · 권한 저장]</b>을 눌러 주세요.`;
+  }
+  async function jobPut(x) {          // 바뀐 때만 저장. 저장했으면 true
+    if (!S.st.job || !$('stJob')) return false;
+    const v = $('stJob').value.trim().replace(/\s+/g, ' '); if (v === stJob(x)) return false;
+    const { error } = await db.rpc('work_staff_job_set', { p_login: x.id, p_job: v }); if (error) throw error;
+    if (v) S.st.job[x.id] = v; else delete S.st.job[x.id];
+    if (x.id === S.st.me) { S.job = v; $('whoJob').textContent = v; $('whoJob').classList.toggle('hidden', !v); }
+    return true;
+  }
+  async function jobSave(x, b) {
+    if (b.disabled) return; b.disabled = true;
+    try { const ch = await jobPut(x); toast(ch ? `${x.name || x.id} 선생님 직책을 저장했어요.` : '바뀐 것이 없어요.'); renderStaff(); }
+    catch (e) { stErr(e); }
+    finally { b.disabled = false; }
+  }
   function permSection(x) {
     if (x.admin) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0">관리자는 모든 기능을 쓸 수 있어요.</p></div>';
     if (!S.st.perm) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0;color:var(--late)">권한 SQL(work_step40)을 먼저 실행해 주세요.</p></div>';
     const p = S.st.perm[x.id] || { tabs_off: [], notice: false, duty: false, plan: false };
-    return `<div class="sh-sec"><div class="h">기능 권한 <span style="display:flex;gap:6px"><button type="button" class="btn-line pl-sm" data-preset="basic">일반 담임</button><button type="button" class="btn-line pl-sm" data-preset="lead">파트장</button><button type="button" class="btn-line pl-sm" data-preset="all">전체</button></span></div>
+    return `<div class="sh-sec"><div class="h">기능 권한 <span style="display:flex;gap:6px">${S.st.job ? '' : '<button type="button" class="btn-line pl-sm" data-preset="basic">일반 담임</button><button type="button" class="btn-line pl-sm" data-preset="lead">파트장</button>'}<button type="button" class="btn-line pl-sm" data-preset="all">모두 켜기</button></span></div>
       <div class="perm-g">${PERM_TABS.map(([g, ts]) => `<div><div class="meta2" style="font-weight:700">${g}</div>${ts.map(([k, l]) => `<label class="chk"><input type="checkbox" data-ptab="${k}" ${(p.tabs_off || []).includes(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}</div>
       <div class="perm-exam ${(p.tabs_off || []).includes('exam') ? 'hidden' : ''}"><div class="meta2" style="font-weight:700">모의고사 세부</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center">
@@ -4846,7 +5123,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <div class="meta2" style="font-weight:700">고치기 권한</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${permEditOn(p, k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
       <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
-      <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">권한 저장</button></div></div>`;
+      <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">${S.st.job ? '직책 · 권한 저장' : '권한 저장'}</button></div></div>`;
   }
   function permExamShow() { const c = document.querySelector('#smsDlg [data-ptab="exam"]'), box = document.querySelector('#smsDlg .perm-exam'); if (c && box) box.classList.toggle('hidden', !c.checked); }
   document.addEventListener('change', (ev) => { if (ev.target.matches && ev.target.matches('#smsDlg [data-ptab="exam"]')) permExamShow(); });
@@ -4868,7 +5145,8 @@ button.hm-n:hover{border-color:#C9CED6}
         p_exam_scope: ex.exam_scope, p_exam_check: ex.exam_check, p_exam_admin: ex.exam_admin, p_lecture: ed.lecture });
       if (error) throw error;
       S.st.perm[x.id] = { id: x.id, tabs_off: off, notice: ed.notice, duty: ed.duty, plan: ed.plan, lecture: ed.lecture, ...ex };
-      toast(`${x.name || x.id} 선생님 권한을 저장했어요.`); renderStaff();
+      const ch = await jobPut(x);
+      toast(`${x.name || x.id} 선생님 ${ch ? '직책 · 권한' : '권한'}을 저장했어요.`); renderStaff();
     } catch (e) { stErr(e); }
     finally { b.disabled = false; }
   }
@@ -5302,20 +5580,25 @@ button.hm-n:hover{border-color:#C9CED6}
     d.innerHTML = stShell('업무일지를 쓰고 현황판에 나올 선생님', '업무일지 명단', '<div class="empty-note">불러오는 중…</div>', 860);
     d.classList.remove('hidden');
     let list;
-    try { const { data, error } = await db.rpc('work_diary_member_list'); if (error) throw error; list = data || []; }
+    try {
+      const [{ data, error }, jb] = await Promise.all([db.rpc('work_diary_member_list'), db.rpc('work_staff_job_all').then(r => r, () => ({ error: true }))]);
+      if (error) throw error; list = data || [];
+      S.dy.jobOn = !jb.error;                                   // 60단계부터 표시 = 직책 (선생님 관리에서 정함)
+      if (S.dy.jobOn) list.forEach(x => { x.title = (jb.data || {})[x.id] || ''; });
+    }
     catch (e) { stClose(); return toast(dyErr(e), { err: true }); }
     const partOpts = [...new Set(['1파트', '2파트', '부원장', ...list.map(x => x.part).filter(Boolean)])];
     const row = (x) => `<tr data-mid="${esc(x.id)}" class="${x.member ? '' : 'dy-nm'}">
         <td><label class="chk"><input type="checkbox" data-f="member" ${x.member ? 'checked' : ''}> <b>${esc(x.name)}</b></label><div class="meta2">${esc(x.id)}</div></td>
         <td><input class="sms-in dy-in" data-f="part" list="dyPartList" value="${esc(x.part || '1파트')}" style="width:96px"></td>
         <td><input class="sms-in dy-in" data-f="sort" type="number" value="${+x.sort || 100}" style="width:72px"></td>
-        <td><input class="sms-in dy-in" data-f="title" value="${esc(x.title)}" placeholder="파트장 등" style="width:96px"></td>
+        <td>${S.dy.jobOn ? (x.title ? `<span class="tch-b" style="margin:0">${esc(x.title)}</span>` : '<span class="meta2">–</span>') + `<input type="hidden" data-f="title" value="${esc(x.title)}">` : `<input class="sms-in dy-in" data-f="title" value="${esc(x.title)}" placeholder="파트장 등" style="width:96px">`}</td>
         <td style="text-align:center"><input type="checkbox" data-f="in_board" ${x.in_board ? 'checked' : ''}></td>
         <td><button type="button" class="btn-line" data-msave style="min-height:36px">저장</button></td></tr>`;
     d.querySelector('.sheet-box').innerHTML = `<div class="grab"></div><div class="sh-head"><div><div class="t1">업무일지를 쓰고 현황판에 나올 선생님</div><div class="t2">업무일지 명단</div></div></div>
-      <p class="sms-note" style="margin:0">명단을 체크하고 파트 · 순서(작을수록 위)를 정한 뒤 줄마다 <b>[저장]</b>을 눌러요. <b>현황판</b>을 끄면 일지는 쓰지만 작성 인원에서 빠져요(부원장 등). 전달사항 · 근무표 · 일정 고치기 권한은 <b>[관리 → 선생님 관리]</b>에서 선생님마다 정해요. 명단에서 빼도 쓴 일지는 남아요.</p>
+      <p class="sms-note" style="margin:0">명단을 체크하고 파트 · 순서(작을수록 위)를 정한 뒤 줄마다 <b>[저장]</b>을 눌러요. <b>현황판</b>을 끄면 일지는 쓰지만 작성 인원에서 빠져요(부원장 등). ${S.dy.jobOn ? '직책과 ' : ''}전달사항 · 근무표 · 일정 고치기 권한은 <b>[관리 → 선생님 관리]</b>에서 선생님마다 정해요. 명단에서 빼도 쓴 일지는 남아요.</p>
       <datalist id="dyPartList">${partOpts.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-      <div class="tbox" style="max-height:60vh;overflow:auto"><table class="sheet"><thead><tr><th>명단 · 이름</th><th>파트</th><th>순서</th><th>표시</th><th>현황판</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>
+      <div class="tbox" style="max-height:60vh;overflow:auto"><table class="sheet"><thead><tr><th>명단 · 이름</th><th>파트</th><th>순서</th><th>${S.dy.jobOn ? '직책' : '표시'}</th><th>현황판</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>
       <div style="display:flex"><button type="button" class="btn-dark" data-x style="margin-left:auto">닫기</button></div>`;
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) { stClose(); return loadDiary(true); }
