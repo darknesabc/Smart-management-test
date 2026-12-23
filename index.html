@@ -4503,6 +4503,12 @@ button.hm-n:hover{border-color:#C9CED6}
       const slot = m[1] === 'P' ? 3 : (+m[2] < 300 ? 1 : 2);
       return { days, slot, guess: true, key: `(${m[1]})${m[2]}${m[3]}` };
     }
+    // (L)111F2 · 343CE1 · (L)146BD13 : 요일 여러 개 + 시간 1개(모두 같은 시간) 또는 요일 수만큼. 그 밖은 추측하지 않고 '읽지 못함'으로
+    m = /^(?:\(L\)\s*)?\d{3}([A-G]+)([123]+)(?!\d)/.exec(c);
+    if (m && (m[2].length === 1 || m[2].length === m[1].length)) {
+      const days = [...m[1]].map(x => DAYS.indexOf(x) + 1);
+      return { days, ...(m[2].length > 1 ? { slots: [...m[2]].map(Number) } : {}), slot: +m[2][0], guess: false, key: null };
+    }
     return null;
   }
   function slotsOfCode(code) {
@@ -4587,6 +4593,13 @@ button.hm-n:hover{border-color:#C9CED6}
     return (IMP.courses || []).map(c => ({ full_code: fullCode(c.code), lkey: normCode(c.code), subject: c.subj, teacher: c.teacher, title: lectureTitle(c.subj, c.teacher),
       slots: slotsOfCode(c.code), start: c.start, end: c.end, off: c.off }));
   }
+  // 읽지 못한 수강기호: 종류별 줄 수를 모두 보여 줌
+  function badHtml() {
+    const m = {}; IMP.bad.forEach(b => { const k = fullCode(b.code) || '(빈칸)'; m[k] = (m[k] || 0) + 1; });
+    const L = Object.entries(m).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    return `<div style="color:var(--late);font-size:13px;margin:10px 0"><b>읽지 못한 수강기호 ${L.length}종류 · ${IMP.bad.length}줄</b> (이 수업은 빠져요)
+      <div style="max-height:180px;overflow:auto;margin-top:4px;line-height:1.8;user-select:text">${L.map(([k, n]) => `${esc(k)} <small>${n}줄</small>`).join(' · ')}</div></div>`;
+  }
   function renderImport(msgs = []) {
     const L = IMP.lectures; const C = IMP.courses;
     $('impFiles').innerHTML = `<span>수강생 목록: ${L ? `<b style="color:var(--ink)">${esc(IMP.names.lectures)}</b> · ${L.length}줄` : '아직 안 고름'}</span>
@@ -4616,7 +4629,7 @@ button.hm-n:hover{border-color:#C9CED6}
         <table class="stat" style="max-width:640px"><thead><tr><th>수강기호</th><th>요일</th><th>수업 수</th><th>교시</th></tr></thead><tbody>
         ${g.map(([k, x]) => `<tr><td style="text-align:left">${esc(k)}</td><td>${x.days.map(d => wd[d]).join('/')}</td><td>${x.n}</td><td><select data-gk="${esc(k)}" style="height:36px;border:1px solid #D5D9E0;border-radius:8px">${[1, 2, 3].map(sv => `<option value="${sv}" ${sv === x.slot ? 'selected' : ''}>${SLOT_NAME[sv]}</option>`).join('')}</select></td></tr>`).join('')}
         </tbody></table></div>` : ''}
-      ${IMP.bad.length ? `<p style="color:var(--late);font-size:13px">읽지 못한 수강기호: ${esc([...new Set(IMP.bad.map(b => b.code))].slice(0, 10).join(', '))}${IMP.bad.length > 10 ? ' …' : ''} (이 수업은 빠져요)</p>` : ''}
+      ${IMP.bad.length ? badHtml() : ''}
       ${L ? `<div class="sh-sec" style="margin-top:14px"><div class="h">미리보기 (앞 8줄)</div>
         <table class="stat" style="max-width:760px"><thead><tr><th>학번</th><th>요일</th><th>교시</th><th>스케줄 이름</th><th>수강기호</th><th>기간</th></tr></thead><tbody>
         ${rows.slice(0, 8).map(r => { const c = cm[r.full]; return `<tr><td style="text-align:left" class="num">${esc(r.student_id)}</td><td>${wd[r.weekday]}</td><td>${r.period}</td><td>${esc(r.title)}</td><td class="num">${esc(r.code)}</td><td class="num">${c ? fmt(c.start) + '~' + fmt(c.end) : '–'}</td></tr>`; }).join('')}</tbody></table></div>` : ''}
