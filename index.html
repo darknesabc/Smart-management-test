@@ -191,6 +191,7 @@ table.stat td:first-child,table.stat th:first-child{text-align:left}
 .sitem button{border:0;background:#fff;border-radius:8px;min-height:36px;padding:0 10px;color:var(--late);font-weight:700}
 .sadd{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:6px;align-items:center}
 .sadd select,.sadd input{height:42px;border:1px solid #D5D9E0;border-radius:10px;padding:0 8px;background:#fff;min-width:0}
+@media (max-width:520px){ .sadd{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto} .sadd #sTo{grid-column:2 / 4} .sadd #sTitle{grid-column:1 / 3} }   /* 휴대폰: 이름 칸을 아랫줄로 넓게 */
 .btn-dark{min-height:44px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;padding:0 16px}
 .btn-line{min-height:44px;border:1px solid #D5D9E0;border-radius:12px;background:#fff;font-weight:700;padding:0 14px}
 
@@ -262,6 +263,7 @@ table.week td.today{background:#F8FAFF}
 .sugg .sh{font-size:12px;color:var(--sub);padding:0 4px 2px}
 .sugg .sh b{color:var(--ok)}
 .sugg>*{flex-shrink:0}
+.sugg.in{position:static;width:100%;max-height:300px!important;box-shadow:none;flex-shrink:0}   /* 출결 학생 창: 입력칸 아래에 펼침 */
 .sugg .it.slot-ok{border-color:var(--ok);background:#F5F8FF}
 .cat .it .ti{font-weight:700}
 .cat .it .pt{font-size:12px;color:var(--sub)}
@@ -1080,7 +1082,7 @@ button.hm-n:hover{border-color:#C9CED6}
     $('toastBtn').classList.toggle('hidden', !opts.undo);
     $('toastBtn').onclick = opts.undo || null;
     $('toast').classList.remove('hidden');
-    clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hidden'), opts.undo ? 6000 : 3200);
+    clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hidden'), opts.ms || (opts.undo ? 6000 : 3200));
   }
   function isNetErr(e) { const m = String(e?.message || e || ''); return /Failed to fetch|NetworkError|Load failed|network/i.test(m) || !navigator.onLine; }
   function setNet(off) {
@@ -4168,8 +4170,9 @@ button.hm-n:hover{border-color:#C9CED6}
         <div class="slist">${Object.values(groups).map(g => `<div class="sitem"><span><b>${g.ps.join(', ')}교시</b> ${esc(g.title)}<span class="src">${srcName[g.source] || ''}${g.code ? ' · ' + esc(g.code) : ''}</span></span>${g.source === 'lecture' ? `<button type="button" data-drop="${esc(lecKey(g.code, g.title))}" data-dt="${esc(g.title)}">수업 빼기</button>` : `<button type="button" data-del="${g.kind}" data-ids="${g.ids.join(',')}">지우기</button>`}</div>`).join('') || '<span style="color:var(--sub);font-size:13px">오늘 스케줄이 없어요.</span>'}</div>
         <div class="sadd"><select id="sFrom" aria-label="시작 교시">${PT.map((p, k) => `<option value="${k + 1}" ${k === i ? 'selected' : ''}>${p[0]}교시</option>`).join('')}</select>
           <select id="sTo" aria-label="끝 교시">${PT.map((p, k) => `<option value="${k + 1}" ${k === i ? 'selected' : ''}>~${p[0]}교시</option>`).join('')}</select>
-          <input id="sTitle" maxlength="40" placeholder="예: 병원" aria-label="스케줄 이름">
+          <input id="sTitle" maxlength="40" autocomplete="off" placeholder="예: 병원, 단과 강사" aria-label="스케줄 이름 (단과는 강사나 과목을 적으면 목록이 떠요)">
           <button type="button" class="btn-dark" data-sadd>추가</button></div>
+        <div class="cat sugg in hidden" id="dSugg" aria-label="단과 목록에서 찾은 수업"></div>
         <label class="chk" style="height:auto;min-height:40px"><input type="checkbox" id="sWeekly"> 매주 ${WD[new Date(S.day + 'T00:00:00Z').getUTCDay()]}요일 반복</label>
       </div>${S.isAdmin ? attLogHtml() : ''}</div>`;
     if (S.isAdmin) loadAttLog();
@@ -4195,6 +4198,30 @@ button.hm-n:hover{border-color:#C9CED6}
     return `<div class="sh-sec"><div class="meta2" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--mute)">${head}
       ${D && !D.err ? `<button type="button" class="btn-line" data-alog style="min-height:28px;padding:0 10px">${A.open ? '변경 기록 접기' : `변경 기록 ${(D.items || []).length}건`}</button>` : ''}<small>관리자만 보여요</small></div>${list}</div>`;
   }
+  // 스케줄 이름에 강사 · 과목을 적으면 단과 목록을 보여 줌 (스케줄 관리와 같은 목록). 그날 요일 · 고른 교시에 맞는 수업 → 그날 요일 수업 → 나머지 순
+  const dayWd = () => new Date(S.day + 'T00:00:00Z').getUTCDay() || 7;
+  function showDSugg() {
+    const box = $('dSugg'), inp = $('sTitle'); if (!box || !inp) return;
+    const wd = dayWd(), from = +$('sFrom').value, to = Math.max(from, +$('sTo').value), sl = [];
+    for (let p = from; p <= to; p++) sl.push(wd * 10 + p);
+    const on = inp.value.trim().length > 1, sameDay = (x) => (x.c.slots || []).some(v => Math.floor(v / 10) === wd);
+    const list = on ? catFind(inp.value, sl).sort((a, b) => b.fit - a.fit || sameDay(b) - sameDay(a)) : [];
+    const was = box.classList.contains('hidden');
+    box.innerHTML = on && SCH.catErr ? '<div class="sh">단과 목록을 불러오지 못했어요. 이름 칸을 다시 누르면 한 번 더 찾아요.</div>'
+      : list.length ? `<div class="sh"><b>단과라면 여기서 넣어 주세요.</b> 아래 "매주 반복"과 상관없이 요일 · 교시가 목록대로 들어가고 휴강 · 종강이 반영돼요.</div>${list.map(x => catRow(x.c, x.fit)).join('')}` : '';
+    box.classList.toggle('hidden', !box.innerHTML);
+    if (was && box.innerHTML) { const sb = inp.closest('.sheet-box'); sb.scrollTop += inp.getBoundingClientRect().top - sb.getBoundingClientRect().top - 40; }   // 목록이 화면 아래 · 자판에 가리지 않게 입력칸을 위로
+  }
+  function lecAddedMsg(c) {      // 넣은 단과가 지금 보는 날짜에 왜 안 보이는지까지 알려 줌
+    const head = `${c.title} (${slotsText(c.slots)})을(를) 넣었어요.`, wd = dayWd();
+    if (c.start && c.start > S.today && c.start > S.day) return `${head} 개강일(${shortDate(c.start)})부터 보여요.`;
+    if (S.day < S.today) return `${head} 지난 날짜에는 안 보이고 오늘부터 들어가요.`;
+    if (!(c.slots || []).some(v => Math.floor(v / 10) === wd)) return `${head} ${WD7[wd - 1]}요일 수업이 아니라서 이 날짜에는 안 보여요.`;
+    return `${head} 매주 나와요.`;
+  }
+  $('detail').addEventListener('focusin', (ev) => { if (ev.target.id === 'sTitle') { ensureCat(); showDSugg(); } });
+  $('detail').addEventListener('input', (ev) => { if (ev.target.id === 'sTitle') showDSugg(); });
+  $('detail').addEventListener('change', (ev) => { if (ev.target.id === 'sFrom' || ev.target.id === 'sTo') showDSugg(); });
   $('detail').addEventListener('click', async (ev) => {
     if (ev.target === $('detail') || ev.target.closest('[data-close]')) return closeDetail();
     const r = S.rows.find(x => x.id === detailId); if (!r) return;
@@ -4209,6 +4236,15 @@ button.hm-n:hover{border-color:#C9CED6}
         (S.att[r.id] ||= { codes: '33333333', memos: {} }).memos = data || {};
         toast(v ? '메모를 저장했어요.' : '메모를 지웠어요.'); render(); renderDetail();
       } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '저장하지 못했어요.'), { err: true }); }
+      return;
+    }
+    const ca = ev.target.closest('[data-catadd]');
+    if (ca) {
+      const c = SCH.cat && SCH.cat[+ca.dataset.catadd]; if (!c || ca.disabled) return;
+      ca.disabled = true;
+      try { const { error } = await db.rpc('work_add_lecture', { p_student_id: r.id, p_title: c.title, p_slots: c.slots, p_code: c.code || null, p_full: c.full || null }); if (error) throw error;
+        toast(lecAddedMsg(c), { ms: 6000 }); await load(); if (detailId === r.id) renderDetail(); }
+      catch (e) { ca.disabled = false; toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '넣지 못했어요.'), { err: true }); }
       return;
     }
     if (ev.target.closest('[data-sadd]')) {
@@ -4238,7 +4274,9 @@ button.hm-n:hover{border-color:#C9CED6}
       } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '지우지 못했어요.'), { err: true }); }
     }
   });
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('detail').classList.contains('hidden')) closeDetail(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape' || $('detail').classList.contains('hidden')) return;
+    const sg = $('dSugg'); if (sg && !sg.classList.contains('hidden')) return sg.classList.add('hidden');   // 단과 목록이 떠 있으면 목록만 닫음
+    closeDetail(); });
 
   // ---------- 주간 엑셀 (월~일 · 출석부 · 순찰일지 · 교육점수) ----------
   //  새 SQL 없음: 화면이 쓰는 함수를 날짜마다 불러서 모아요. 지금 고른 층만 · 탭 권한이 있는 것만 · 연락처 · 학번 · 사유 글은 안 넣음
@@ -4585,10 +4623,11 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   // ('-노출용' 은 수강생이 붙지 않는 안내용이라 뺌)
   // 적은 이름과 맞는 단과(이름이 비었으면 고른 칸 시간의 단과)를 보여 주고, 고르면 수강기호째 넣음 → 휴강 · 종강 · 인원보고(내부)가 맞게 됨
-  function suggList() {
-    const words = (SCH.title || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
-    if (!SCH.cat || SCH.rep !== 'weekly') return [];
-    const sl = selSlots(); if (words.length ? words.join('').length < 2 : !sl.length) return [];
+  function suggList() { return SCH.rep === 'weekly' ? catFind(SCH.title, selSlots()) : []; }
+  function catFind(title, sl) {      // sl = 고른 칸(요일*10+교시). 스케줄 관리 · 출결 학생 창이 같이 씀
+    const words = (title || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+    if (!SCH.cat) return [];
+    if (words.length ? words.join('').length < 2 : !sl.length) return [];
     const fit = (c) => sl.length > 0 && sl.every(x => (c.slots || []).includes(x));
     return SCH.cat.filter(c => { const t = `${c.title}|${c.code || ''}|${c.full || ''}`.replace(/\s+/g, '').toUpperCase(); return !(c.end && c.end < S.today) && !/-\s*노출용\s*$/.test(c.full || c.code || '') && words.every(w => t.includes(w)); })
       .map(c => ({ c, fit: fit(c) })).filter(x => words.length || x.fit).sort((a, b) => b.fit - a.fit);
@@ -4608,6 +4647,7 @@ button.hm-n:hover{border-color:#C9CED6}
     try { const { data, error } = await db.rpc('work_lecture_catalog'); if (error) throw error; SCH.cat = data || []; SCH.catErr = false; }
     catch (e) { SCH.catErr = true; }
     finally { SCH.catBusy = false; }
+    if (document.activeElement === $('sTitle')) showDSugg();
     if (document.activeElement === $('aTitle')) showSugg(); else if (!$('adder')?.contains(document.activeElement)) renderAdder();
   }
   async function renderDropped() {
@@ -5115,7 +5155,7 @@ button.hm-n:hover{border-color:#C9CED6}
         '[하루 전체]나 [교시별]을 고르고, 관을 골라요.',
         '"누르면"에서 [출석]이나 [지각]을 고르고 학생 칸을 눌러요.',
         '잘못 눌렀으면 한 번 더 누르세요. 결석으로 돌아가요. 아래 알림의 [되돌리기]를 눌러도 돼요.',
-        '메모를 남기거나 그날 스케줄을 넣을 때는 **학생 이름**을 눌러요.',
+        '메모를 남기거나 스케줄을 넣을 때는 **학생 이름**을 눌러요. 단과도 여기서 찾아 넣을 수 있어요.',
       ],
       faq: [
         ['1교시 결석인데 뒤 교시에 출석하면 몇 점이에요?', '**지각 1점**이에요. 이름 옆에 "지각으로 계산됨"이 붙어요. 1교시에 이동 · 설문 · 스케줄이 있거나, 1교시를 담임 제외했거나, 첫 등원일이면 점수가 없어요. 그 층에서 1교시를 아무도 안 찍은 날도 계산하지 않아요.'],
@@ -5123,7 +5163,9 @@ button.hm-n:hover{border-color:#C9CED6}
         ['여러 교시를 지각으로 찍으면 점수가 쌓여요?', '아니요. 지각은 **하루에 한 번 1점**이에요. 같은 날 미등원 문자 점수도 있으면 가장 큰 것 하나만 들어가요.'],
         ['출석을 지각으로 바꾸려면요?', '"누르면"을 [지각]으로 바꾸고 칸을 두 번 눌러요. (출석 → 결석 → 지각) 이름을 눌러 교시를 고른 뒤 [지각]을 눌러도 돼요.'],
         ['신입생이 첫날 늦게 왔어요.', '**출석**으로 찍어 주세요. 첫 등원일은 오기 전 시간이 점수에 안 들어가요. 지각으로 찍으면 1점이 들어가요.'],
-        ['보라색 점선 칸은 뭐예요?', '그 교시에 **스케줄**(단과 · 과외 · 병원 등)이 있다는 표시예요. 스케줄은 [스케줄 관리] 탭에서 넣어요.'],
+        ['보라색 점선 칸은 뭐예요?', '그 교시에 **스케줄**(단과 · 과외 · 병원 등)이 있다는 표시예요. 스케줄은 학생 이름을 누르거나 [스케줄 관리] 탭에서 넣어요.'],
+        ['이름을 눌러서 단과도 넣을 수 있어요?', '네. 교시를 고르고 스케줄 이름에 **강사나 과목**을 두 글자 이상 적으면 단과 목록이 떠요. [넣기]를 누르면 요일 · 교시가 목록대로 들어가고 휴강 · 종강도 반영돼요. "매주 반복"은 체크하지 않아도 돼요. **개강 전이거나 다른 요일 수업이면** 그날 스케줄에는 안 보여요.'],
+        ['병원 · 과외는 어떻게 넣어요?', '이름을 적고 [추가]를 눌러요. **그날 하루만** 들어가요. 매주 하려면 "매주 반복"을 체크해요. 여러 요일을 한 번에 넣을 때는 [스케줄 관리] 탭이 편해요.'],
         ['입학예정 학생도 결석으로 세나요?', '아니요. 표에는 보이지만 등원 · 결석 숫자에서는 빠져요.'],
         ['인터넷이 끊기면 어떻게 돼요?', '찍은 내용은 이 창에 잠시 두었다가 연결되면 저장해요. 위에 노란 띠가 있으면 **창을 닫지 마세요.**'],
         ['누가 출결을 바꿨는지 볼 수 있어요?', '이름을 누르고 맨 아래 [변경 기록]을 보세요. 지난 날짜 출결을 바꾼 것만 남아요. 관리자만 볼 수 있어요.', 'admin'],
@@ -5135,7 +5177,7 @@ button.hm-n:hover{border-color:#C9CED6}
         { at: '#halls', t: '관 고르기', d: '한 관만 골라 볼 수 있어요. 위의 등원 · 결석 숫자도 그 관 기준으로 바뀌어요.' },
         { at: ['#modeOk', '#modeLate'], t: '누르면 들어갈 상태', d: '칸을 눌렀을 때 출석이 들어갈지 지각이 들어갈지 정해요. **찍기 전에 꼭 확인하세요.**' },
         { at: '#sheetArea button.cell:not(:disabled)', t: '출결 칸', d: '한 번 누르면 출석(또는 지각), 다시 누르면 결석이에요. 바로 저장돼요.' },
-        { at: '#sheetArea .name-btn', t: '학생 이름', d: '이름을 누르면 창이 열려요. 교시별 **메모**와 그날 **스케줄**을 넣을 수 있어요.' },
+        { at: '#sheetArea .name-btn', t: '학생 이름', d: '이름을 누르면 창이 열려요. 교시별 **메모**와 **스케줄**을 넣을 수 있어요. 단과는 강사 이름을 적으면 목록이 떠요.' },
         { at: '#onlyAbsentText', t: '결석만 보기', d: '체크하면 결석이 있는 학생만 남아요.' },
         { at: '[data-wk="att"]', t: '주간 엑셀', d: '월~일 한 주 출석부를 엑셀로 받아요. 학생 이름이 들어가니 업무용으로만 써 주세요.' },
       ],
