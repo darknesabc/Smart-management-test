@@ -1,0 +1,446 @@
+// 가정통신문 (업무 페이지 보고 · 시험 › 가정통신문) — index.html 이 탭을 처음 열 때 불러와요. 서버 함수: work_step65.sql
+//  · 종이 모양 = bg1~3.webp(PPT 원본에서 바뀌는 글자만 뺀 그림) 위에 글자 · 사진을 그림 → PDF 도 같은 그림
+//  · 학생 사진 · 스캔본은 이 창 안에서만 씀 (서버에 안 올림, 새로고침하면 사라짐)
+//  · 점수 계산은 index.html 의 edCompute 그대로 (X.edu), 취침은 순찰 화면과 같은 기록(work_letter_sleep)
+window.RLLetter = (function () {
+  'use strict';
+  let X = null, root = null;                                        // X = index.html 이 넘겨주는 도구
+  const BASE = new URL('.', document.currentScript.src).href;
+  const PW = 595.25, PH = 841.87, PX = 1654, PY = 2339, K = PX / PW; // A4 (pt) · 200dpi
+  const CLS = ['HS', '서/의치대', '연고대', '블루', '그린'], GRADES = ['고1', '고2', '고3', 'N수'];
+  const EDU_NAME = { '전자기기 부정사용': '학습목적 외 전자기기 부정 사용', '취침강제하원(7회)': '취침 강제하원(당일 7회)' };
+  const L = { mon: null, floor: null, data: null, busy: '', err: '', hall: 'all', t: '', cls: '', grades: new Set(['고1', '고2', '고3']),
+    halls: {}, pin: new Map(), scans: new Map(), loose: [], dirty: false, seq: 0 };
+
+  // ---------- 작은 도구 ----------
+  const E = (v) => X.esc(v), $q = (s) => root.querySelector(s);
+  const clsOf = (c) => /^HS/i.test(c || '') ? 'HS' : (c || '');
+  const nameOf = (n) => String(n || '').replace(/\s*[A-Z]$/, '');    // 동명이인 꼬리(A · B)는 통신문에 안 씀
+  const hallOf = (seat) => (/^(\d+-\d+)/.exec(seat || '') || [])[1] || '기타';
+  const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
+  const tick = () => new Promise(r => setTimeout(r));
+  const rpc = async (fn, a) => { const { data, error } = await X.db.rpc(fn, a); if (error) throw error; return data; };
+  const fail = (e) => X.toast(X.isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e && e.code === 'PGRST202') ? 'work_step65.sql 을 먼저 실행해 주세요.' : (e && e.message) || '하지 못했어요.', { err: true });
+  const safe = (s) => String(s).replace(/[\\/:*?"<>|]/g, '');
+  // 주 이름: 그 주 목요일이 속한 달의 몇 번째 목요일인지 (1/4~1/10 → 1월1주차)
+  function weekName(mon) { const th = X.addDays(mon, 3); return `${+th.slice(5, 7)}월${Math.ceil(+th.slice(8, 10) / 7)}주차`; }
+  const yearOf = (mon) => X.addDays(mon, 3).slice(0, 4);
+  const label = () => ((L.data && L.data.week.label) || '').trim() || weekName(L.mon);
+
+  const libs = {};
+  const script = (f, get) => libs[f] ||= new Promise((ok, no) => { if (get()) return ok(get()); const s = document.createElement('script'); s.src = BASE + f; s.onload = () => ok(get()); s.onerror = () => { delete libs[f]; s.remove(); no(new Error(`letter 폴더의 ${f} 를 불러오지 못했어요.`)); }; document.head.appendChild(s); });
+  const pdfLib = () => script('pdf-lib.min.js', () => window.PDFLib), qrLib = () => script('qrcode.js', () => window.qrcode), jsqr = () => script('jsQR.js', () => window.jsQR);
+  let pdfjsP = null;
+  const pdfjs = () => pdfjsP ||= import(BASE + 'pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = BASE + 'pdf.worker.min.mjs'; return m; }).catch(e => { pdfjsP = null; throw new Error('letter 폴더의 pdf.min.mjs 를 불러오지 못했어요.'); });
+  let kitP = null;                                                   // 글꼴 5개 + 배경 3장
+  function kit() {
+    return kitP ||= (async () => {
+      const fonts = [['RL3', 'Light'], ['RL5', 'Medium'], ['RL7', 'ExtraBold'], ['RL8', 'Heavy'], ['RL9', 'Black']].map(async ([n, f]) => { const x = new FontFace(n, `url("${BASE}SCDream${f}.woff2")`); document.fonts.add(await x.load()); });
+      const bg = [1, 2, 3].map(async i => { const r = await fetch(`${BASE}bg${i}.webp`); if (!r.ok) throw new Error(); return createImageBitmap(await r.blob()); });
+      await Promise.all(fonts); return Promise.all(bg);
+    })().catch(() => { kitP = null; throw new Error('letter 폴더의 글꼴이나 배경 그림을 불러오지 못했어요.'); });
+  }
+
+  // ---------- 자료 ----------
+  const refDay = (mon) => { const sun = X.addDays(mon, 6); return sun < X.S.today ? sun : X.S.today; };
+  const alive = (s) => s.name && !s.left && s.status !== '입학예정' && s.status !== '잔여석';
+  // 한 층의 그 주 지각 · 취침 · 교육점수
+  async function floorStats(floor, mon) {
+    const ref = refDay(mon), m0 = ref.slice(0, 7) + '-01', months = [...new Set([mon.slice(0, 7) + '-01', m0])], from = mon < m0 ? mon : m0;
+    const sl = await rpc('work_letter_sleep', { p_from: from, p_to: ref, p_floor: floor }), out = {};
+    const get = (id) => out[id] ||= { late: 0, sleep: 0, sleepMon: 0, items: [], total: 0 };
+    for (const m of months) {
+      const by = X.edu(m, await rpc('work_edu_month', { p_month: m, p_floor: floor, p_cum: X.EDU_CUM }));
+      Object.entries(by).forEach(([id, o]) => {
+        const s = get(id);
+        s.late += o.ev.filter(e => e.day.slice(0, 7) === m.slice(0, 7) && e.day >= mon && e.day <= ref && (e.reason === '지각' || e.reason === '무단지각')).length;
+        if (m !== m0) return;
+        const g = {}; o.ev.filter(e => e.day <= ref).forEach(e => { const x = g[e.reason] ||= { reason: e.reason, pts: 0, cum: e.cum }; x.pts += e.pts; });
+        s.items = Object.values(g).sort((a, b) => b.cum - a.cum || b.pts - a.pts); s.total = s.items.reduce((a, x) => a + x.pts, 0);
+      });
+    }
+    Object.entries(sl || {}).forEach(([id, d]) => Object.entries(d).forEach(([day, n]) => { const s = get(id); if (day >= mon) s.sleep += n; if (day >= m0) s.sleepMon += n; }));
+    return out;
+  }
+  async function load(force) {
+    const mon = L.mon, floor = X.S.floor, my = ++L.seq, live = () => my === L.seq;
+    if (!force && L.data && L.data.mon === mon && L.data.floor === floor) return draw();
+    L.floor = floor; L.data = null; L.err = ''; L.hall = 'all'; L.t = '';
+    const say = (t) => { if (!live()) return; L.busy = t; const el = root && $q('[data-say]'); if (el) el.textContent = t; };
+    say('학생 자료를 불러오는 중…'); draw();
+    try {
+      const ref = refDay(mon), days = Array.from({ length: 7 }, (_, i) => X.addDays(mon, i));
+      const sheets = await Promise.all(days.map(d => rpc('work_sheet', { p_day: d, p_floor: floor })));
+      const base = sheets[days.indexOf(ref)] || sheets[0];
+      const list = (base.students || []).filter(alive).map(s => ({ id: String(s.student_id), seat: s.seat_no || '', name: s.name, teacher: s.teacher || '', grade: s.grade || '', cls: s.class || '', hall: hallOf(s.seat_no), sched: {} })).sort((a, b) => X.cmpSeat(a.seat, b.seat));
+      const byId = Object.fromEntries(list.map(s => [s.id, s]));
+      sheets.forEach((sh, d) => (sh.sched || []).forEach(x => {
+        const s = byId[x.student_id]; if (!s) return;
+        const slot = x.period <= 3 ? 0 : x.period <= 6 ? 1 : 2, t = x.source !== 'lecture' && /병원|치과|의원|진료|검진|상담|심리|가족|개인/.test(x.title || '') ? '개인 일정' : (x.title || '스케줄');   // 병원 · 상담 등은 이름을 안 씀
+        const c = s.sched[slot + '-' + d] ||= []; if (!c.includes(t)) c.push(t);
+      }));
+      say('출결 · 순찰 · 교육점수를 불러오는 중…');
+      const [stats, saved] = await Promise.all([floorStats(floor, mon), rpc('work_letter_load', { p_mon: mon, p_ids: list.map(s => s.id) })]);
+      if (!live()) return;
+      const w = saved.week || {};
+      list.forEach(s => { Object.assign(s, stats[s.id] || { late: 0, sleep: 0, sleepMon: 0, items: [], total: 0 }); const n = (saved.notes || {})[s.id] || []; s.n1 = n[0] || ''; s.n2 = n[1] || ''; });
+      L.data = { mon, floor, ref, list, byId, week: { label: w.label || '', plan: w.plan || '', at: w.at || null, by: w.by || '' }, avg: w.avg || null, avgAt: w.avg_at || null };
+      L.dirty = false; L.busy = ''; draw();
+      if (!L.data.avg || L.data.avg.to < ref) await calcAvg(my, { [floor]: { stats, students: base.students || [] } });
+    } catch (e) { if (!live()) return; L.busy = ''; L.err = X.isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : e.code === 'PGRST202' ? 'work_step65.sql 을 먼저 실행해 주세요.' : (e.message || '불러오지 못했어요.'); draw(); }
+  }
+  // 반별 평균: 전 층(샘플 층 빼고) 재원생 기준. 한 번 계산하면 서버에 저장해서 모든 담임이 같은 값을 씀
+  async function calcAvg(my, have) {
+    const D = L.data, mon = D.mon, sum = Object.fromEntries(CLS.map(c => [c, [0, 0, 0]]));
+    const say = (t) => { L.avgBusy = t; const el = root && $q('[data-avg]'); if (el) el.innerHTML = avgText(); };
+    try {
+      for (const f of X.floors) {
+        say(`반별 평균 계산 중… (${f}층)`);
+        const h = (have || {})[f] || { students: (await rpc('work_sheet', { p_day: D.ref, p_floor: f })).students || [], stats: await floorStats(f, mon) };
+        if (my !== L.seq) return;
+        h.students.filter(alive).forEach(s => { const g = sum[clsOf(s.class)]; if (!g) return; const v = h.stats[s.student_id] || { late: 0, sleep: 0 }; g[0]++; g[1] += v.late; g[2] += v.sleep; });
+      }
+      const pick = (i) => Object.fromEntries(CLS.map(c => [c, sum[c][0] ? Math.round(sum[c][i] / sum[c][0] * 10) / 10 : null]));
+      const avg = { to: D.ref, late: pick(1), sleep: pick(2) };
+      await rpc('work_letter_avg_save', { p_mon: mon, p_avg: avg });
+      if (my !== L.seq) return; D.avg = avg; D.avgAt = new Date().toISOString(); say('');
+    } catch (e) { if (my !== L.seq) return; say(''); fail(e); }
+  }
+  const avgText = () => L.avgBusy ? E(L.avgBusy) : L.data && L.data.avg ? `반별 평균: ${md(L.data.avg.to)}까지 기록으로 계산함 <button type="button" class="link-btn" data-a="avg">다시 계산</button>` : '반별 평균: 아직 없음 <button type="button" class="link-btn" data-a="avg">계산하기</button>';
+
+  function targets() {
+    if (!L.data) return [];
+    return L.data.list.filter(s => (!s.grade || L.grades.has(s.grade)) && (L.hall === 'all' || s.hall === L.hall) && (!L.t || s.teacher === L.t) && (!L.cls || clsOf(s.cls) === L.cls));
+  }
+
+  // ---------- 사진 ----------
+  //  관마다 { ids: 올릴 때의 학생(좌석 순), photos: 찍은 순서, absent: 사진 없는 학생, whole: 전체사진 }. 짝은 볼 때마다 계산. pin = 학번으로 맞았거나 직접 고른 사진
+  function match(hall) {
+    const h = L.halls[hall], out = {}; if (!h) return { map: out, left: 0 };
+    let k = 0; h.ids.forEach(id => { if (L.pin.has(id) || h.absent.has(id)) return; if (k < h.photos.length) out[id] = k++; });
+    return { map: out, left: h.photos.length - k };
+  }
+  function photoOf(s) { if (L.pin.has(s.id)) return L.pin.get(s.id); const h = L.halls[s.hall]; if (!h) return null; const i = match(s.hall).map[s.id]; return i === undefined ? null : h.photos[i]; }
+  // 찍은 시각: JPEG 안의 EXIF(DateTimeOriginal). 없으면 빈칸 → 파일 이름 순서
+  async function shotAt(file) {
+    try {
+      const v = new DataView(await file.slice(0, 262144).arrayBuffer()); if (v.getUint16(0) !== 0xFFD8) return '';
+      let p = 2;
+      while (p < v.byteLength - 4) {
+        const mk = v.getUint16(p), len = v.getUint16(p + 2);
+        if (mk === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+          const t = p + 10, le = v.getUint16(t) === 0x4949, u16 = (o) => v.getUint16(t + o, le), u32 = (o) => v.getUint32(t + o, le);
+          const find = (ifd, tag) => { for (let i = 0, n = u16(ifd); i < n; i++) { const o = ifd + 2 + i * 12; if (u16(o) === tag) return o; } return 0; };
+          const str = (o) => { let s = ''; for (let i = 0, a = u32(o + 8); i < 19; i++) s += String.fromCharCode(v.getUint8(t + a + i)); return s; };
+          const ex = find(u32(4), 0x8769); const o = ex && find(u32(ex + 8), 0x9003); return o ? str(o) : '';
+        }
+        if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break; p += 2 + len;
+      }
+    } catch (e) {}
+    return '';
+  }
+  async function shrink(file) {
+    let b; try { b = await createImageBitmap(file); } catch (e) { throw new Error(`"${file.name}" 사진을 열 수 없어요. ${/hei[cf]$/i.test(file.name) ? '아이폰 HEIC 사진이에요. JPG로 바꿔 주세요.' : 'JPG나 PNG 사진인지 확인해 주세요.'}`); }
+    const r = Math.min(1, 1400 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * r); c.height = Math.round(b.height * r);
+    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); b.close();
+    const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .88)); return { blob, url: URL.createObjectURL(blob) };
+  }
+  async function addPhotos(files) {
+    if (L.busy) return;
+    const ids = L.data.byId, pins = [], wholes = [], rest = [];
+    files.forEach(f => {
+      const n = f.name.normalize('NFC').replace(/\.[^.]+$/, ''), id = (n.match(/\d+/g) || []).find(x => ids[x]), w = /^(\d+-\d+)관/.exec(n);
+      if (id) pins.push([id, f]); else if (w) wholes.push([w[1], f]); else rest.push(f);
+    });
+    if (rest.length && L.hall === 'all') return X.toast('먼저 관을 하나 골라 주세요. 사진을 그 관의 좌석 순서대로 짝지어요.', { err: true });
+    const total = files.length; let done = 0; const step = async (f) => { busy(`사진 여는 중… ${++done}/${total}`); return shrink(f); };
+    try {
+      for (const [id, f] of pins) L.pin.set(id, await step(f));
+      for (const [h, f] of wholes) hallBox(h).whole = await step(f);
+      if (rest.length) {
+        const h = hallBox(L.hall), ks = await Promise.all(rest.map(async f => ({ f, t: await shotAt(f) })));
+        const timed = ks.every(k => k.t); ks.sort((a, b) => (timed ? a.t.localeCompare(b.t) : 0) || a.f.name.localeCompare(b.f.name, 'ko', { numeric: true }));
+        const ph = []; for (const k of ks) ph.push(await step(k.f));
+        const now = targets().map(s => s.id);
+        if (h.photos.length && !confirm(`${L.hall}관에 이미 넣은 사진 ${h.photos.length}장이 있어요.\n[확인] 새 사진 ${ph.length}장으로 바꾸기\n[취소] 그대로 두기`)) return busy('');
+        now.forEach(id => { const s = ids[id]; if (s.hall === L.hall && !pins.some(p => p[0] === id)) L.pin.delete(id); });
+        h.photos = ph; h.ids = now; h.absent = new Set();
+        const m = match(L.hall), none = now.filter(id => m.map[id] === undefined && !L.pin.has(id)).length;
+        X.toast(m.left || none ? `사진 ${ph.length}장 · 학생 ${now.length}명이라 수가 달라요. 어긋난 곳부터 고쳐 주세요.` : `사진 ${ph.length}장을 ${timed ? '찍은 시각' : '파일 이름'} 순서대로 짝지었어요. 맞는지 확인해 주세요.`, m.left || none ? { err: true } : {});
+      } else X.toast(`사진 ${pins.length + wholes.length}장을 이름으로 짝지었어요.`);
+    } catch (e) { fail(e); }
+    busy('');
+  }
+  const hallBox = (h) => L.halls[h] ||= { ids: [], photos: [], absent: new Set(), whole: null };
+
+  // ---------- 종이 그리기 ----------
+  function pen(c) {
+    c.setTransform(K, 0, 0, K, 0, 0); c.textBaseline = 'middle';
+    return (t, x, y, size, font, color, o = {}) => {
+      t = String(t ?? ''); if (!t) return 0; const set = (z) => { c.font = `${o.bold ? 'bold ' : ''}${z}px ${font}, Pretendard, sans-serif`; };
+      set(size); let w = c.measureText(t).width; if (o.max && w > o.max) { set(size * o.max / w); w = o.max; }
+      c.fillStyle = color; c.textAlign = o.align || 'center'; c.fillText(t, x, y); return w;
+    };
+  }
+  async function cover(c, p, x, y, w, h) {
+    c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+    if (!p) { c.fillStyle = '#EEF2F7'; c.fillRect(x, y, w, h); c.restore(); return false; }
+    const b = await createImageBitmap(p.blob), r = Math.max(w / b.width, h / b.height); c.imageSmoothingQuality = 'high';
+    c.drawImage(b, x + (w - b.width * r) / 2, y + (h - b.height * r) / 2, b.width * r, b.height * r); b.close(); c.restore(); return true;
+  }
+  async function page(n, s) {
+    const bg = await kit(), cv = document.createElement('canvas'); cv.width = PX; cv.height = PY;
+    const c = cv.getContext('2d'); c.drawImage(bg[n - 1], 0, 0, PX, PY); const T = pen(c), D = L.data, name = nameOf(s.name), blue = '#1F5F9F', ink = '#1A1A1A';
+    if (n < 3) { const f = n === 1 ? 'RL5' : 'RL7'; [s.seat, s.id, name].forEach((v, i) => T(v, 485.5, [34.6, 57.2, 79.8][i], 11, f, blue, { max: 126 })); }
+    if (n === 1) {
+      T(`겨울방학, 목표를 향한 “${name}”의`, 298, 140.5, 36, 'RL8', '#1F3A93', { max: 535 }); T('도전을 함께합니다.', 298, 184, 36, 'RL8', '#1F3A93');
+      const h = L.halls[s.hall];
+      if (!await cover(c, photoOf(s), 99.2, 270, 183.5, 298)) T('사진 없음', 191, 419, 12, 'RL5', '#8A97A8');
+      if (!await cover(c, h && h.whole, 325, 270, 183.5, 298)) T('사진 없음', 416.7, 419, 12, 'RL5', '#8A97A8');
+      T(`러셀대치학원 담임 ${nameOf(s.teacher)} 드림`, 298, 678, 20, 'RL3', '#0F2F57', { bold: true, max: 500 });
+    }
+    if (n === 2) {
+      const q = (await qrLib())(0, 'M'); q.addData(`RLW|${D.mon}|${s.id}`); q.make();
+      const m = q.getModuleCount(), W = 42, u = W / (m + 4), x0 = 508, y0 = 742; c.fillStyle = '#fff'; c.fillRect(x0, y0, W, W); c.fillStyle = '#000';
+      for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) if (q.isDark(i, j)) c.fillRect(x0 + (j + 2) * u, y0 + (i + 2) * u, u + .06, u + .06);
+    }
+    if (n === 3) {
+      const sp = (t) => t.length <= 3 ? [...t].join(' ') : t;
+      T(yearOf(D.mon) + '년', 51.8, 21.6, 7.6, 'RL9', '#fff'); T(label(), 50.6, 39, 9.4, 'RL9', '#fff', { max: 62 });
+      T(sp(name), 390.8, 47.6, 11, 'RL3', ink, { bold: true, max: 52 }); T(s.cls || '-', 459, 47.6, 11, 'RL3', ink, { bold: true, max: 56 }); T(sp(nameOf(s.teacher)), 528, 47.6, 11, 'RL3', ink, { bold: true, max: 52 });
+      const lx = { align: 'left', max: 368 }; T(s.n1, 188, 82.8, 8.8, 'RL3', ink, { ...lx, bold: true }); T(s.n2, 188, 101.5, 8.8, 'RL3', ink, lx);
+      T(s.late + '회', 106.5, 203, 17, 'RL9', ink); T(s.sleep + '회', 216, 203, 17, 'RL9', ink);
+      T('-', 107, 338, 17, 'RL9', ink); T('-', 216, 338, 17, 'RL9', ink);                              // 영어단어 · 아이젠: Supabase 연동 뒤에 채움
+      CLS.forEach((k, i) => {
+        const v = (g) => { const a = D.avg && D.avg[g] && D.avg[g][k]; return a === null || a === undefined ? '-' : a.toFixed(1) + '회'; };
+        const y1 = 166.2 + i * 17.45, y2 = 311.2 + i * 17.4; T(v('late'), 426.8, y1, 7.6, 'RL3', ink); T(v('sleep'), 509.5, y1, 7.6, 'RL3', ink); T('-', 426.8, y2, 7.6, 'RL3', ink); T('-', 509.5, y2, 7.6, 'RL3', ink);
+      });
+      for (let r = 0; r < 3; r++) for (let d = 0; d < 7; d++) {
+        const ts = s.sched[r + '-' + d]; if (!ts) continue; const x = 133.8 + d * 64.25, y = 446.6 + r * 19.45;
+        let ln = ts.length === 1 && /\s/.test(ts[0]) && ts[0] !== '개인 일정' ? (() => { const a = ts[0].trim().split(/\s+/); return [a.shift(), a.join(' ')]; })() : ts.length > 2 ? [ts[0], `외 ${ts.length - 1}개`] : ts;
+        ln.forEach((t, i) => T(t, x, y + (ln.length > 1 ? (i ? 4 : -4) : 0), 6.2, 'RL3', ink, { max: 60 }));
+      }
+      if (s.total) { const w = T('- ' + s.total, 110, 592, 17, 'RL9', '#FF0000'); T('점', 110 + w / 2 + 8, 595.5, 7.6, 'RL3', ink); }
+      else { T('0', 110, 592, 17, 'RL9', ink); T('점', 122, 595.5, 7.6, 'RL3', ink); }
+      const it = s.items.map(e => { const t = EDU_NAME[e.reason] || e.reason; return e.reason === '취침' ? [`당일 3회 누적된 졸음 및 취침(${e.pts})_ 총 ${s.sleepMon}회`, e.cum] : [`${t}(${e.pts})`, e.cum]; });
+      const two = it.length > 3, show = it.length > 6 ? it.slice(0, 5).concat([[`외 ${it.length - 5}가지`, false]]) : it;
+      if (!show.length) T('이번 달 교육점수가 없습니다.', 249, 583.7, 8.6, 'RL3', ink, { align: 'left' });
+      show.forEach(([t, red], i) => {
+        const x = 239 + (two && i > 2 ? 165 : 0), y = 562.8 + (i % 3) * 20.9;
+        c.fillStyle = '#1B2430'; c.beginPath(); c.arc(x, y, 6.6, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(x - 2.9, y + .2); c.lineTo(x - .8, y + 2.4); c.lineTo(x + 3, y - 2.2); c.stroke();
+        T(t, x + 10, y, 8.6, 'RL3', red ? '#FF0000' : ink, { align: 'left', max: two ? 148 : 310 });
+      });
+      D.week.plan.split('\n').slice(0, 8).forEach((t, i) => T(t, 52, 683 + i * 13, 8.6, 'RL3', '#E00000', { align: 'left', max: 485 }));
+    }
+    return cv;
+  }
+  const jpg = async (cv) => { const b = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .9)); cv.width = cv.height = 0; return new Uint8Array(await b.arrayBuffer()); };
+  async function putPage(doc, bytes, w = PX, h = PY) {
+    const im = await doc.embedJpg(bytes), p = doc.addPage([PW, PH]), r = Math.min(PW / w, PH / h); p.drawImage(im, { x: (PW - w * r) / 2, y: (PH - h * r) / 2, width: w * r, height: h * r });
+  }
+
+  // ---------- 스캔본 ----------
+  async function readScan(cv) {      // QR 찾기 → {id, mon, turn}. 전체를 줄여서 먼저, 안 되면 네 귀퉁이를 크게
+    const Q = await jsqr(), W = cv.width, H = cv.height, tries = [[0, 0, W, H, 1400 / Math.max(W, H)]];
+    const cw = Math.round(W * .4), ch = Math.round(H * .3); [[W - cw, H - ch], [0, 0], [0, H - ch], [W - cw, 0]].forEach(([x, y]) => { tries.push([x, y, cw, ch, 1], [x, y, cw, ch, 1.8]); });
+    for (const [x, y, w, h, r] of tries) {
+      const t = document.createElement('canvas'); t.width = Math.round(w * r); t.height = Math.round(h * r); const c = t.getContext('2d', { willReadFrequently: true }); c.drawImage(cv, x, y, w, h, 0, 0, t.width, t.height);
+      const d = c.getImageData(0, 0, t.width, t.height), q = Q(d.data, t.width, t.height), m = q && /^RLW\|(\d{4}-\d\d-\d\d)\|(.+)$/.exec(q.data);
+      if (m) { const a = q.location.topLeftCorner, b = q.location.topRightCorner; return { mon: m[1], id: m[2], turn: (Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 2)) + 4) % 4 }; }
+    }
+    return null;
+  }
+  function turned(cv, k) {           // k × 90° 돌아가 있던 종이를 바로 세움
+    if (!k) return cv; const o = document.createElement('canvas'), odd = k % 2; o.width = odd ? cv.height : cv.width; o.height = odd ? cv.width : cv.height;
+    const c = o.getContext('2d'); c.translate(o.width / 2, o.height / 2); c.rotate(-k * Math.PI / 2); c.drawImage(cv, -cv.width / 2, -cv.height / 2); return o;
+  }
+  async function addScans(files) {
+    if (L.busy) return;
+    let ok = 0, no = 0, other = 0, dup = 0, n = 0;
+    const take = async (cv, from) => {
+      busy(`스캔본 읽는 중… ${++n}장`); const q = await readScan(cv), good = q && q.mon === L.mon && L.data.byId[q.id];
+      const t = turned(cv, q ? q.turn : 0), w = t.width, h = t.height, blob = await new Promise(r => t.toBlob(r, 'image/jpeg', .85)), x = { blob, w, h, url: URL.createObjectURL(blob), from };
+      if (good) { if (L.scans.has(q.id)) dup++; L.scans.set(q.id, x); ok++; } else { x.why = q ? (q.mon !== L.mon ? `${md(q.mon)} 주에 인쇄한 종이` : '이 층에 없는 학생') : 'QR을 못 읽음'; L.loose.push(x); q ? other++ : no++; }
+    };
+    busy('스캔본 여는 중…');
+    try {
+      for (const f of files) {
+        if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+          const lib = await pdfjs(), doc = await lib.getDocument({ data: await f.arrayBuffer(), isEvalSupported: false }).promise;
+          for (let i = 1; i <= doc.numPages; i++) {
+            const p = await doc.getPage(i), v0 = p.getViewport({ scale: 1 }), v = p.getViewport({ scale: 2339 / Math.max(v0.width, v0.height) }), cv = document.createElement('canvas'); cv.width = Math.round(v.width); cv.height = Math.round(v.height);
+            await p.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise; await take(cv, `${f.name} ${i}쪽`); p.cleanup(); await tick();
+          }
+          await doc.destroy();
+        } else {
+          let b; try { b = await createImageBitmap(f); } catch (e) { throw new Error(`"${f.name}" 파일을 열 수 없어요. PDF · JPG · PNG 만 돼요.`); }
+          const r = Math.min(1, 2339 / Math.max(b.width, b.height)), cv = document.createElement('canvas'); cv.width = Math.round(b.width * r); cv.height = Math.round(b.height * r); cv.getContext('2d').drawImage(b, 0, 0, cv.width, cv.height); b.close(); await take(cv, f.name);
+        }
+      }
+      X.toast(`${ok}장을 학생과 짝지었어요.${dup ? ` 같은 학생 ${dup}장은 나중 것으로 바꿨어요.` : ''}${no + other ? ` 못 찾은 ${no + other}장은 아래에서 골라 주세요.` : ''}`, no + other ? { err: true } : {});
+    } catch (e) { fail(e); }
+    busy('');
+  }
+
+  // ---------- 내보내기 ----------
+  async function studentPages(doc, s) {
+    await putPage(doc, await jpg(await page(1, s))); const sc = L.scans.get(s.id);
+    if (sc) await putPage(doc, new Uint8Array(await sc.blob.arrayBuffer()), sc.w, sc.h); else await putPage(doc, await jpg(await page(2, s)));
+    await putPage(doc, await jpg(await page(3, s)));
+  }
+  const fileHead = () => safe(`가정통신문_${label()}_${L.hall === 'all' ? L.floor + '층' : L.hall + '관'}${L.t ? '_' + L.t : ''}`);
+  async function exportAs(kind) {
+    const list = targets(); if (!list.length) return X.toast('고른 학생이 없어요.', { err: true });
+    if (L.dirty) return X.toast('주 이름 · 차주 일정을 먼저 저장해 주세요.', { err: true });
+    try { await flushNotes(); } catch (e) { return fail(e); }
+    if (kind !== 'p2') {
+      const miss = [[list.filter(s => !photoOf(s)).length, '학생 사진'], [list.filter(s => !(L.halls[s.hall] || {}).whole).length, '전체사진'], [list.filter(s => !s.n1 && !s.n2).length, '한 줄 평가'], [list.filter(s => !L.scans.has(s.id)).length, '2쪽 스캔본']].filter(x => x[0]);
+      if (L.avgBusy) return X.toast('반별 평균을 계산하고 있어요. 끝난 뒤 다시 눌러 주세요.', { err: true });
+      if (!L.data.avg) miss.push([list.length, '반별 평균']); if (!L.data.week.plan) miss.push([list.length, '차주 일정']);
+      if (miss.length && !confirm(`아직 빈 곳이 있어요.\n${miss.map(([n, t]) => `· ${t}: ${n}명`).join('\n')}\n\n이대로 만들까요?`)) return;
+    }
+    busy('PDF 만드는 중…');
+    try {
+      const { PDFDocument } = await pdfLib(); let zip = null, all = null;
+      if (kind === 'zip') zip = new (await X.loadJSZip())(); else all = await PDFDocument.create();
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i]; busy(`PDF 만드는 중… ${i + 1}/${list.length}`); await tick();
+        if (kind === 'p2') await putPage(all, await jpg(await page(2, s)));
+        else if (kind === 'one') await studentPages(all, s);
+        else { const d = await PDFDocument.create(); await studentPages(d, s); zip.file(safe(`${s.seat}_${nameOf(s.name)}_${s.id}.pdf`), await d.save()); }
+      }
+      busy('파일로 묶는 중…');
+      const blob = zip ? await zip.generateAsync({ type: 'blob' }) : new Blob([await all.save()], { type: 'application/pdf' });
+      X.download({ blob, name: fileHead() + (kind === 'p2' ? '_2쪽인쇄용.pdf' : zip ? '_학생별.zip' : '_전체.pdf') }); X.toast(`${list.length}명 파일을 내려받았어요.`);
+    } catch (e) { fail(e); }
+    busy('');
+  }
+  async function exportPhotos() {    // 다음에 다시 짝짓지 않게: 파일 이름에 학번을 붙여 내려받기
+    try {
+      const zip = new (await X.loadJSZip())(); let n = 0;
+      L.data.list.forEach(s => { const p = photoOf(s); if (p) { zip.file(safe(`${s.seat}_${s.id}.jpg`), p.blob); n++; } });
+      Object.entries(L.halls).forEach(([h, x]) => { if (x.whole && h.startsWith(L.floor + '-')) { zip.file(`${h}관.jpg`, x.whole.blob); n++; } });
+      if (!n) return X.toast('내려받을 사진이 없어요.', { err: true });
+      X.download({ blob: await zip.generateAsync({ type: 'blob' }), name: safe(`통신문사진_${label()}_${L.floor}층.zip`) });
+    } catch (e) { fail(e); }
+  }
+
+  // ---------- 저장 ----------
+  const pend = new Map();
+  function noteChanged(s) { s.unsaved = true; clearTimeout((pend.get(s) || {}).t); const mon = L.data.mon; pend.set(s, { mon, t: setTimeout(() => saveNote(s).catch(fail), 1200) }); }
+  async function saveNote(s) {
+    const p = pend.get(s); if (!p) return; clearTimeout(p.t); const a = s.n1, b = s.n2;
+    await rpc('work_letter_note_save', { p_mon: p.mon, p_student_id: s.id, p_line1: a, p_line2: b });
+    if (s.n1 === a && s.n2 === b && pend.get(s) === p) { pend.delete(s); s.unsaved = false; const el = root.querySelector(`[data-ns="${CSS.escape(s.id)}"]`); if (el) el.textContent = a || b ? '저장됨' : ''; }
+  }
+  async function flushNotes() { for (const s of [...pend.keys()]) await saveNote(s); }
+  async function saveWeek() {
+    const w = L.data.week, a = $q('#ltLabel').value.trim(), b = $q('#ltPlan').value.replace(/\s+$/, '');
+    try { const r = await rpc('work_letter_week_save', { p_mon: L.data.mon, p_label: a, p_plan: b, p_seen: w.at }); Object.assign(w, { label: a, plan: b, at: r.at, by: r.by }); L.dirty = false; X.toast('저장했어요.'); draw(); } catch (e) { fail(e); }
+  }
+
+  // ---------- 화면 ----------
+  const CSS_ = `#viewLetter .lt-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}#viewLetter .panel{display:flex;flex-direction:column;gap:10px}#viewLetter .panel h2{margin:0}
+#viewLetter .lt-r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#viewLetter p{margin:0;line-height:1.6;word-break:keep-all}
+.lt-t{width:100%;border-collapse:collapse;background:#fff;font-size:13px}.lt-t th,.lt-t td{border-bottom:1px solid var(--line2);padding:8px 10px;text-align:left;vertical-align:middle}.lt-t th{background:#F4F5F7;color:var(--sub);font-size:12px;white-space:nowrap}
+.lt-w{overflow-x:auto;border:1px solid var(--line);border-radius:14px}.lt-ph{width:54px;height:88px;border-radius:6px;object-fit:cover;background:#EEF0F3;display:block}.lt-no{display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:12px;border:1px dashed #C9CED6}
+.lt-t .sms-in{width:100%;min-width:260px;height:36px}.lt-t .sms-in+.sms-in{margin-top:4px}.lt-s{min-height:32px;padding:0 10px;border-radius:8px;border:1px solid #D5D9E0;background:#fff;font-size:12px;white-space:nowrap}
+.lt-pv{display:flex;gap:12px;overflow:auto;max-height:78vh}.lt-pv img{width:calc(33.33% - 8px);min-width:300px;height:auto;align-self:flex-start;border:1px solid var(--line);flex:none}.lt-ls{display:flex;gap:10px;flex-wrap:wrap}.lt-ls>div{border:1px solid var(--line);border-radius:10px;padding:8px;width:190px;display:flex;flex-direction:column;gap:6px;font-size:12px}.lt-ls img{width:100%;height:120px;object-fit:cover;object-position:top}
+@media (max-width:899px){#viewLetter .lt-g{grid-template-columns:minmax(0,1fr)}}`;
+  function busy(t) { L.busy = t; const el = root && $q('[data-say]'); if (!t) return draw(); if (el) el.textContent = t; root.querySelectorAll('button,input,select,textarea').forEach(b => { b.disabled = true; }); }
+  function draw() {
+    if (!root) return; const D = L.data, dis = L.busy ? 'disabled' : '', sun = X.addDays(L.mon, 6);
+    const top = `<div class="toolbar"><button type="button" class="icon-btn" data-a="prev" aria-label="전주" ${dis}>‹</button><b class="num">${X.dayLabel(L.mon)} ~ ${X.dayLabel(sun)}</b><button type="button" class="icon-btn" data-a="next" aria-label="다음 주" ${dis || (X.addDays(L.mon, 7) > X.S.today ? 'disabled' : '')}>›</button>
+      <button type="button" class="btn-line" data-a="reload" ${dis}>새로 불러오기</button><span class="meta2" role="status" data-say>${E(L.busy)}</span></div>`;
+    if (!D) { root.innerHTML = top + `<div class="empty-note">${L.err ? E(L.err) : '불러오는 중이에요…'}</div>`; return; }
+    const list = targets(), uniq = (f) => [...new Set(D.list.map(f).filter(Boolean))], halls = uniq(s => s.hall), hb = L.halls[L.hall], m = L.hall === 'all' ? null : match(L.hall);
+    const opt = (a, cur, all) => `<option value="">${all}</option>` + a.map(v => `<option ${v === cur ? 'selected' : ''}>${E(v)}</option>`).join('');
+    const nP = list.filter(photoOf).length, nS = list.filter(s => L.scans.has(s.id)).length, nN = list.filter(s => s.n1 || s.n2).length;
+    root.innerHTML = top + `
+    <div class="toolbar"><div class="halls"><button type="button" data-hall="all" class="${L.hall === 'all' ? 'on' : ''}">전체</button>${halls.map(h => `<button type="button" data-hall="${E(h)}" class="${h === L.hall ? 'on' : ''}">${E(h)}관</button>`).join('')}</div>
+      <label class="ctl">담임 <select data-f="t">${opt(uniq(s => s.teacher).sort(), L.t, '전체')}</select></label><label class="ctl">반 <select data-f="cls">${opt(uniq(s => clsOf(s.cls)).sort(), L.cls, '전체')}</select></label>
+      ${GRADES.map(g => `<label class="chk"><input type="checkbox" data-g1="${g}" ${L.grades.has(g) ? 'checked' : ''}> ${g}</label>`).join('')}<b class="num">${list.length}명</b></div>
+    <div class="lt-g">
+      <section class="panel"><h2>1. 이번 주 공통 내용</h2>
+        <label class="ctl">주 이름 <input class="sms-in" id="ltLabel" maxlength="20" value="${E(D.week.label)}" placeholder="${weekName(L.mon)}" style="width:150px;height:38px"></label>
+        <label class="meta2" for="ltPlan">차주 일정표 (8줄까지, 모든 학생에게 똑같이 들어가요)</label><textarea class="sms-in" id="ltPlan" maxlength="1000" rows="5" style="width:100%;height:auto;padding:10px">${E(D.week.plan)}</textarea>
+        <div class="lt-r"><span class="meta2" data-avg>${avgText()}</span><button type="button" class="btn-dark" data-a="week" style="margin-left:auto">저장</button></div></section>
+      <section class="panel"><h2>2. 사진</h2>
+        <p class="sms-note">관을 고르고 좌석 순서대로 찍은 사진을 한꺼번에 넣어요. 결석한 학생은 아래 표에서 [사진 없음]을 누르면 뒤 사진이 한 칸씩 밀려요.<br>사진은 서버에 올리지 않아요. 새로고침하면 사라지니 [짝지은 사진 내려받기]로 보관해 두세요. 그 파일을 다시 넣으면 자동으로 짝지어져요.</p>
+        <div class="lt-r"><button type="button" class="btn-dark" data-pick="photos">학생 사진 넣기</button><button type="button" class="btn-line" data-pick="whole" ${L.hall === 'all' ? 'disabled title="관을 먼저 골라 주세요"' : ''}>전체사진 넣기 (1장)</button><button type="button" class="btn-line" data-a="photozip">짝지은 사진 내려받기</button>
+          ${hb && hb.whole ? `<img class="lt-ph" src="${hb.whole.url}" alt="${E(L.hall)}관 전체사진" style="width:44px;height:60px">` : ''}</div>
+        <p class="meta2">${L.hall === 'all' ? '관을 고르면 사진을 넣을 수 있어요. 이름에 학번이 있는 사진은 전체에서도 돼요.' : m.left > 0 ? `<b style="color:var(--late)">사진이 ${m.left}장 남아요. 잘못 들어간 사진을 [이 사진 빼기] 해 주세요.</b>` : `사진 ${nP}명 / ${list.length}명`}</p></section>
+      <section class="panel"><h2>3. 2쪽 인쇄하고 스캔 넣기</h2>
+        <p class="sms-note">2쪽을 인쇄해서 손으로 쓴 뒤, 한꺼번에 스캔한 PDF나 사진을 넣어요. 종이의 QR로 학생을 찾아요. 순서가 섞이거나 거꾸로 스캔해도 괜찮아요.</p>
+        <div class="lt-r"><button type="button" class="btn-dark" data-a="p2">2쪽 인쇄용 PDF</button><button type="button" class="btn-line" data-pick="scan">스캔본 넣기</button><span class="meta2">스캔 ${nS}명 / ${list.length}명</span></div>
+        ${L.loose.length ? `<div class="lt-ls">${L.loose.map((x, i) => `<div><img src="${x.url}" alt="못 찾은 스캔본"><span>${E(x.from)}<br><b style="color:var(--late)">${E(x.why)}</b></span><select data-loose="${i}" aria-label="학생 고르기"><option value="">학생 고르기</option>${D.list.map(s => `<option value="${E(s.id)}">${E(s.seat)} ${E(s.name)}</option>`).join('')}</select><button type="button" class="lt-s" data-drop="${i}">버리기</button></div>`).join('')}</div>` : ''}</section>
+      <section class="panel"><h2>4. 완성 파일 받기</h2>
+        <p class="sms-note">1쪽 + 손으로 쓴 2쪽 + 3쪽을 합쳐요. 영어단어 · 아이젠은 연동 전이라 "-"로 나와요. 학생 이름과 사진이 들어가니 다 쓴 파일은 지워 주세요.</p>
+        <div class="lt-r"><button type="button" class="btn-dark" data-a="zip">학생별 PDF (zip)</button><button type="button" class="btn-line" data-a="one">하나로 합친 PDF</button><span class="meta2">한 줄 평가 ${nN}명 / ${list.length}명</span></div></section>
+    </div>
+    <div class="lt-w"><table class="lt-t"><thead><tr><th>좌석</th><th>이름</th><th>사진</th><th>한 줄 평가 (첫 줄은 굵게)</th><th>이번 주</th><th>2쪽 스캔</th><th></th></tr></thead><tbody>${list.map(s => {
+      const p = photoOf(s), h = L.halls[s.hall], ab = h && h.absent.has(s.id), auto = p && !L.pin.has(s.id);
+      return `<tr data-id="${E(s.id)}"><td class="num"><b>${E(s.seat)}</b></td><td><b>${E(s.name)}</b><br><span class="meta2">${E([s.grade, s.cls].filter(Boolean).join(' · '))}<br>${E(s.teacher)}</span></td>
+        <td><div style="display:flex;gap:8px;align-items:center">${p ? `<img class="lt-ph" src="${p.url}" alt="" loading="lazy">` : '<span class="lt-ph lt-no">없음</span>'}<div style="display:flex;flex-direction:column;gap:4px">${ab ? '<button type="button" class="lt-s" data-r="back">사진 있음</button>' : auto ? '<button type="button" class="lt-s" data-r="absent">사진 없음</button><button type="button" class="lt-s" data-r="out">이 사진 빼기</button>' : ''}<button type="button" class="lt-s" data-r="pin">${p ? '다른 사진' : '사진 고르기'}</button></div></div></td>
+        <td><input class="sms-in" data-n="n1" maxlength="60" value="${E(s.n1)}" placeholder="첫 줄" aria-label="${E(s.name)} 한 줄 평가 첫 줄"><input class="sms-in" data-n="n2" maxlength="60" value="${E(s.n2)}" placeholder="둘째 줄 (없어도 돼요)" aria-label="${E(s.name)} 한 줄 평가 둘째 줄"><span class="meta2" data-ns="${E(s.id)}">${s.unsaved ? '저장 중…' : ''}</span></td>
+        <td class="num" style="white-space:nowrap">지각 ${s.late}회<br>취침 ${s.sleep}회<br>교육 ${s.total}점</td><td>${L.scans.has(s.id) ? '<b style="color:var(--ok)">있음</b> <button type="button" class="lt-s" data-r="unscan">빼기</button>' : '<span class="meta2">없음</span>'}</td><td><button type="button" class="lt-s" data-r="view">미리보기</button></td></tr>`; }).join('') || '<tr><td colspan="7">해당하는 학생이 없어요.</td></tr>'}</tbody></table></div>`;
+    if (L.draft) { $q('#ltLabel').value = L.draft[0]; $q('#ltPlan').value = L.draft[1]; }
+    if (!L.dirty) L.draft = null;
+    if (L.busy) busy(L.busy);
+  }
+  function pick(accept, multi, fn) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multi; i.onchange = () => { const f = [...i.files]; if (f.length) fn(f); }; i.click(); }
+  async function view(s) {
+    try {
+      busy('미리보기를 그리는 중…'); const u = [];
+      for (const n of [1, 2, 3]) { const sc = n === 2 && L.scans.get(s.id); u.push(sc ? sc.url : (await page(n, s)).toDataURL('image/jpeg', .85)); }
+      busy(''); X.modal(`${s.seat} · ${label()}`, `${nameOf(s.name)} 미리보기`, `<div class="lt-pv">${u.map((x, i) => `<img src="${x}" alt="${i + 1}쪽">`).join('')}</div><button type="button" class="btn-line" data-x style="align-self:flex-end">닫기</button>`, 1500);
+    } catch (e) { busy(''); fail(e); }
+  }
+  const okLeave = () => !L.dirty || confirm('저장 안 한 주 이름 · 차주 일정이 있어요. 버리고 옮길까요?');
+  const dropDraft = () => { L.dirty = false; L.draft = null; };
+  function clearScans() { L.scans.clear(); L.loose = []; }
+  async function go(n) {
+    if (!okLeave()) return; if (L.scans.size && !confirm('다른 주로 가면 넣은 스캔본이 사라져요. 옮길까요?')) return;
+    try { await flushNotes(); } catch (e) { return fail(e); } dropDraft(); clearScans(); L.mon = X.addDays(L.mon, n); load();
+  }
+  function bind() {
+    root.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('button'); if (!b || L.busy && !L.err) return; const D = L.data, d = b.dataset;
+      if (d.hall) { L.hall = d.hall; return draw(); }
+      if (d.a === 'prev') return go(-7); if (d.a === 'next') return go(7);
+      if (d.a === 'reload') { if (!okLeave()) return; try { await flushNotes(); } catch (e) { return fail(e); } dropDraft(); return load(true); }
+      if (d.a === 'week') return saveWeek(); if (d.a === 'avg') { if (!L.avgBusy) calcAvg(L.seq); return; }
+      if (d.a === 'photozip') return exportPhotos(); if (['p2', 'zip', 'one'].includes(d.a)) return exportAs(d.a);
+      if (d.pick === 'photos') return pick('image/*', true, addPhotos); if (d.pick === 'scan') return pick('application/pdf,image/*', true, addScans);
+      if (d.pick === 'whole') { const h = L.hall; return pick('image/*', false, async ([f]) => { try { busy('사진 여는 중…'); hallBox(h).whole = await shrink(f); } catch (e) { fail(e); } busy(''); }); }
+      if (d.drop) { L.loose.splice(+d.drop, 1); return draw(); }
+      const tr = b.closest('tr[data-id]'); if (!tr || !d.r) return; const s = D.byId[tr.dataset.id], h = L.halls[s.hall];
+      if (d.r === 'view') return view(s); if (d.r === 'unscan') { L.scans.delete(s.id); return draw(); }
+      if (d.r === 'absent') h.absent.add(s.id); if (d.r === 'back') h.absent.delete(s.id); if (d.r === 'out') h.photos.splice(match(s.hall).map[s.id], 1);
+      if (d.r === 'pin') return pick('image/*', false, async ([f]) => { try { const p = await shrink(f), mm = match(s.hall).map[s.id]; if (mm !== undefined) h.photos.splice(mm, 1); L.pin.set(s.id, p); } catch (e) { fail(e); } draw(); });
+      draw();
+    });
+    root.addEventListener('input', (ev) => {
+      const t = ev.target;
+      if (t.id === 'ltLabel' || t.id === 'ltPlan') { L.dirty = true; L.draft = [$q('#ltLabel').value, $q('#ltPlan').value]; }
+      if (t.dataset.n) { const s = L.data.byId[t.closest('tr').dataset.id]; s[t.dataset.n] = t.value; root.querySelector(`[data-ns="${CSS.escape(s.id)}"]`).textContent = '저장 중…'; noteChanged(s); }
+    });
+    root.addEventListener('change', (ev) => {
+      const t = ev.target, d = t.dataset;
+      if (d.f) { L[d.f] = t.value; draw(); } if (d.g1) { t.checked ? L.grades.add(d.g1) : L.grades.delete(d.g1); draw(); }
+      if (d.loose && t.value) { const x = L.loose[+d.loose]; if (L.scans.has(t.value) && !confirm('이 학생은 이미 스캔본이 있어요. 바꿀까요?')) { t.value = ''; return; } L.loose.splice(+d.loose, 1); L.scans.set(t.value, x); draw(); }
+    });
+    window.addEventListener('beforeunload', (ev) => { if (L.dirty || pend.size || L.scans.size || L.pin.size || Object.values(L.halls).some(h => h.photos.length)) { ev.preventDefault(); ev.returnValue = ''; } });
+  }
+  return {
+    open(ctx, el) {
+      if (!X) { X = ctx; root = el; const st = document.createElement('style'); st.textContent = CSS_; document.head.appendChild(st); bind(); }
+      if (!L.mon) { L.mon = X.wkMonOf(X.S.today); }
+      if (L.floor !== null && L.floor !== X.S.floor) { dropDraft(); clearScans(); flushNotes().catch(fail); }
+      if (L.busy && L.floor === X.S.floor) return;
+      if (L.data && L.data.mon === L.mon && L.data.floor === X.S.floor) { if (!root.firstElementChild) draw(); return; }
+      load();
+    },
+    _t: { L, match, page, readScan, weekName, shotAt },            // 시험용
+  };
+})();

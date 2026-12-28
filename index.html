@@ -664,6 +664,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <button type="button" id="tabRep" data-g="rep" class="hidden">인원보고</button>
       <button type="button" id="tabExam" data-g="rep" class="hidden">모의고사</button>
       <button type="button" id="tabClose" data-g="rep" class="hidden">마감보고</button>
+      <button type="button" id="tabLetter" data-g="rep" class="hidden">가정통신문</button>
       <button type="button" id="tabSch" data-g="mng" class="hidden">스케줄 관리</button>
       <button type="button" id="tabImp" data-g="mng" class="hidden">단과 관리</button>
       <button type="button" id="tabLeft" data-g="mng" class="hidden">퇴원생</button>
@@ -831,6 +832,8 @@ button.hm-n:hover{border-color:#C9CED6}
     <section class="panel" id="clAdmit"></section>
     <div id="clBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </main>
+
+  <main id="viewLetter" class="hidden"></main>
 
   <main id="viewSleep" class="hidden">
     <div class="kpis" id="slKpis" style="grid-template-columns:repeat(4,minmax(0,1fr))"></div>
@@ -1026,6 +1029,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (S.tab === 'rep') return `${S.repScope === 'all' ? '전층 ' : ''}${S.repForm ? repFormObj().name + ' ' : ''}인원보고`;
     if (S.tab === 'srv') return '미등원 설문';
     if (S.tab === 'close') return '마감보고';
+    if (S.tab === 'letter') return '가정통신문';
     if (S.tab === 'staff') return '선생님 관리';
     if (S.tab === 'home') return '홈';
     if (S.tab === 'plan') return `일정 ${(S.pl.month || '').slice(0, 7)}`;
@@ -1167,7 +1171,8 @@ button.hm-n:hover{border-color:#C9CED6}
   //  탭 숨김은 화면에서만 (마감보고 · 퇴원생은 서버에서도 막음). 못 불러오면 예전처럼 모두 보여요.
   S.perm = null;
   const tabKey = (b) => b.id.slice(3).toLowerCase();          // tabAtt → att
-  function tabAllowed(t) { return t === 'staff' ? !!S.isAdmin : (S.isAdmin || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
+  const LETTER_SUPER_ONLY = true;                             // 가정통신문: 최고 관리자에게만 (모두에게 열 때 false + work_step65.sql 의 work_letter_assert_)
+  function tabAllowed(t) { if (t === 'letter' && LETTER_SUPER_ONLY) return !!S.isSuper; return t === 'staff' ? !!S.isAdmin : (S.isAdmin || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
   async function loadPerm() {
     try { const { data, error } = await db.rpc('work_my_perm'); if (error) throw error; S.perm = data || null; }
     catch (e) { S.perm = null; }
@@ -1424,7 +1429,7 @@ button.hm-n:hover{border-color:#C9CED6}
     $('todayBtn').classList.toggle('hidden', isToday());
     $('nextDay').disabled = S.day >= addDays(S.today, 7);
     renderFloors();
-    if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'srv') renderSrv(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
+    if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'srv') renderSrv(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'letter') openLetter(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
   }
   function renderFloors() {
     const fl = myFloors();
@@ -4290,6 +4295,21 @@ button.hm-n:hover{border-color:#C9CED6}
     const sg = $('dSugg'); if (sg && !sg.classList.contains('hidden')) return sg.classList.add('hidden');   // 단과 목록이 떠 있으면 목록만 닫음
     closeDetail(); });
 
+  // ---------- 가정통신문 (letter 폴더, 탭을 처음 열 때만 불러옴) ----------
+  //  화면 · 종이 그리기 · PDF 는 letter/letter.js, 서버는 work_step65.sql. 점수는 여기 edCompute 를 그대로 씀
+  let letterP = null;
+  function openLetter() {
+    if (!tabAllowed('letter')) return;
+    if (!letterP) {
+      $('viewLetter').innerHTML = '<div class="empty-note">불러오는 중이에요…</div>';
+      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=1'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
+      letterP.catch(() => { letterP = null; $('viewLetter').innerHTML = '<div class="empty-note">letter 폴더를 찾지 못했어요. GitHub에 letter 폴더가 올라갔는지 확인하고 새로고침해 주세요.</div>'; });
+    }
+    letterP.then(m => { if (S.tab === 'letter') m.open({ S, db, esc, toast, addDays, dayLabel, wkMonOf, cmpSeat, isNetErr, loadJSZip, EDU_CUM, download: clDownload, floors: FLOORS.filter(f => f !== SAMPLE_FLOOR),
+      edu: (month, data) => { const keep = [S.ed.data, S.ed.month]; try { S.ed.data = data; S.ed.month = month; return edCompute(); } finally { [S.ed.data, S.ed.month] = keep; } },
+      modal: (t1, t2, html, w) => { const d = $('smsDlg'); d.innerHTML = stShell(t1, t2, html, w); d.classList.remove('hidden'); d.onclick = (e) => { if (e.target === d || e.target.closest('[data-x]')) stClose(); }; } }, $('viewLetter')); }).catch(() => {});
+  }
+
   // ---------- 주간 엑셀 (월~일 · 출석부 · 순찰일지 · 교육점수) ----------
   //  새 SQL 없음: 화면이 쓰는 함수를 날짜마다 불러서 모아요. 지금 고른 층만 · 탭 권한이 있는 것만 · 연락처 · 학번 · 사유 글은 안 넣음
   const WK_KINDS = [['att', '출석부'], ['sleep', '순찰일지'], ['edu', '교육점수']];
@@ -5143,7 +5163,7 @@ button.hm-n:hover{border-color:#C9CED6}
   function setTab(t) {
     if (!tabAllowed(t)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b && tabKey(b) !== t) return b.click(); }
     S.tab = t;
-    [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['srv', 'tabSrv', 'viewSrv'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
+    [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['srv', 'tabSrv', 'viewSrv'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['letter', 'tabLetter', 'viewLetter'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
     });
     // 묶음 메뉴: 지금 탭이 속한 묶음만 세부 메뉴에 보여요
@@ -5175,6 +5195,7 @@ button.hm-n:hover{border-color:#C9CED6}
   $('tabKio').onclick = () => { setTab('kio'); loadKio(); };
   $('tabSrv').onclick = () => { setTab('srv'); loadSrv(); };
   $('tabClose').onclick = () => { setTab('close'); loadClose(); };
+  $('tabLetter').onclick = () => setTab('letter');
   $('tabStaff').onclick = () => { if (!S.isAdmin) return; setTab('staff'); loadStaff(); };
   $('tabDiary').onclick = () => { setTab('diary'); loadDiary(); };
   $('tabDuty').onclick = () => { setTab('duty'); loadDuty(); };
@@ -5255,6 +5276,24 @@ button.hm-n:hover{border-color:#C9CED6}
         { mode: 'sms', at: '#smsBody .sms-tpl', t: '문자 문구', d: '눌러서 펼치면 문구를 볼 수 있어요. 고치면 **같은 층 선생님 모두**에게 바뀌어요.' },
         { mode: 'sms', at: ['#smsBody [data-sa="text"]', '#smsBody [data-sa="phones"]'], t: '복사해서 보내기', d: '문구와 연락처를 각각 복사해서 문자 프로그램에 붙여 넣어요.' },
         { mode: 'sms', at: '#smsBody [data-sa="sent"]', t: '발송 완료로 표시', d: '문자를 **실제로 보낸 뒤에** 눌러요. 이 표시로 교육점수를 계산해요. 잘못 누르면 취소할 수 있어요.' },
+      ],
+    },
+    letter: {
+      what: '윈터스쿨 **가정통신문**을 학생마다 3쪽씩 만드는 화면이에요. 지금은 최고 관리자에게만 보여요.',
+      steps: [
+        '맨 위에서 **층**을, 아래에서 **주**와 **관**을 골라요.',
+        '**1. 이번 주 공통 내용**에 차주 일정을 적고 [저장]을 눌러요.',
+        '**2. 사진**에서 좌석 순서대로 찍은 사진을 넣고, 결석한 학생은 표에서 [사진 없음]을 눌러요.',
+        '[2쪽 인쇄용 PDF]를 인쇄해서 손으로 쓰고, 스캔해서 [스캔본 넣기]로 넣어요.',
+        '표에 **한 줄 평가**를 적어요. 저절로 저장돼요.',
+        '[미리보기]로 확인하고 [학생별 PDF]를 받아요.',
+      ],
+      faq: [
+        ['사진은 어디에 저장돼요?', '**서버에 올리지 않아요.** 이 창에만 있어서 새로고침하면 사라져요. [짝지은 사진 내려받기]로 보관했다가 다시 넣으면 자동으로 짝지어져요.'],
+        ['지각 · 취침 · 교육점수는 어떻게 세요?', '지각 · 취침은 **이번 주** 횟수, 교육점수는 **이번 달 점수 + 누적**이에요. 교육점수 탭과 같은 계산이에요.'],
+        ['반별 평균은 누구 기준이에요?', '3~7층 **재원생 전체**예요. HS-1 · HS-2는 HS로 묶어요. 한 번 계산한 값을 모두 같이 써요.'],
+        ['영어단어 · 아이젠이 "-"로 나와요.', '아직 점수를 연동하기 전이에요.'],
+        ['스캔한 종이를 못 찾았대요.', '구석의 QR이 가려지거나 흐리면 못 읽어요. 아래에 나온 종이에서 학생을 골라 주세요.'],
       ],
     },
     sch: {
