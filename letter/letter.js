@@ -1,4 +1,4 @@
-// 가정통신문 (업무 페이지 보고 · 시험 › 가정통신문) — index.html 이 탭을 처음 열 때 불러와요. 서버 함수: work_step65.sql · 67(학부모 페이지) · 69(양식 고르기)
+// 가정통신문 (업무 페이지 보고 · 시험 › 가정통신문) — index.html 이 탭을 처음 열 때 불러와요. 서버 함수: work_step65.sql · 67(학부모 페이지) · 69(양식 고르기) · 70(이름)
 //  · 종이 모양 = bg1~3.webp(PPT 원본에서 바뀌는 글자만 뺀 그림) 위에 글자 · 사진을 그림 → PDF 도 같은 그림
 //  · 학생 사진 · 스캔본은 이 창 안에서만 씀 (새로고침하면 사라짐). [올리기]를 누르면 완성된 통신문만 비공개 저장소 letters 에 올라감
 //  · 점수 계산은 index.html 의 edCompute 그대로 (X.edu), 취침은 순찰 화면과 같은 기록(work_letter_sleep)
@@ -15,7 +15,12 @@ window.RLLetter = (function () {
   // ---------- 작은 도구 ----------
   const E = (v) => X.esc(v), $q = (s) => root.querySelector(s);
   const clsOf = (c) => /^HS/i.test(c || '') ? 'HS' : (c || '');
-  const nameOf = (n) => String(n || '').replace(/\s*[A-Z]$/, '');    // 동명이인 꼬리(A · B)는 통신문에 안 씀
+  // 통신문에 쓰는 이름: 명렬의 앞머리(X_) · 꼬리(A, _B, 2) · 괄호를 뺌. ⚠ 서버의 work_letter_name_ (work_step70.sql) 과 똑같아야 해요
+  const nameOf = (n) => {
+    const r = String(n || '').normalize('NFC').trim(), a = r.replace(/\([^()]*\)/g, '').trim();
+    if (/[가-힣]/.test(a)) return a.replace(/^[^가-힣]+/, '').replace(/[^가-힣]+$/, '');
+    return r.replace(/^[A-Za-z0-9]_ */, '').replace(/[ _][A-Z]$/, '');      // 영문 이름은 앞머리와 띄어 쓴 꼬리만
+  };
   const hallOf = (seat) => (/^(\d+-\d+)/.exec(seat || '') || [])[1] || '기타';
   const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8, 10)}`;
   const tick = () => new Promise(r => setTimeout(r));
