@@ -4302,7 +4302,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (!tabAllowed('letter')) return;
     if (!letterP) {
       $('viewLetter').innerHTML = '<div class="empty-note">불러오는 중이에요…</div>';
-      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=2'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
+      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=3'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
       letterP.catch(() => { letterP = null; $('viewLetter').innerHTML = '<div class="empty-note">letter 폴더를 찾지 못했어요. GitHub에 letter 폴더가 올라갔는지 확인하고 새로고침해 주세요.</div>'; });
     }
     letterP.then(m => { if (S.tab === 'letter') m.open({ S, db, esc, toast, addDays, dayLabel, wkMonOf, cmpSeat, isNetErr, loadJSZip, loadXlsx, EDU_CUM, download: clDownload, floors: FLOORS.filter(f => f !== SAMPLE_FLOOR),

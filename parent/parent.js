@@ -43,7 +43,7 @@
       $('title').textContent = `${j.name} 학생 ${j.label} 가정통신문`;
       const s = new Date(j.mon + 'T00:00:00Z'), e = new Date(+s + 6 * 864e5), md = (d) => `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
       say(`${md(s)} ~ ${md(e)}`);
-      $('pages').replaceChildren(...urls.map((u, i) => { const m = new Image(); m.src = u; m.alt = `${i + 1}쪽`; return m; }));
+      $('pages').replaceChildren(...urls.map((u, i) => { const m = new Image(); m.src = u; m.alt = `통신문 ${i + 1}번째 장`; return m; }));
       b.hidden = true; $('bar').hidden = false;
       $('tip').textContent = KAKAO ? '저장이 안 되면 카카오톡 메뉴에서 [다른 브라우저로 열기]를 눌러 주세요.' : '다음 주 통신문이 올라올 때까지 볼 수 있습니다.';
     } catch (e) { say(e.message || '열지 못했습니다. 다시 눌러 주세요.'); }
