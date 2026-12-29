@@ -188,7 +188,7 @@ window.RLLetter = (function () {
     const b = await createImageBitmap(p.blob), r = Math.max(w / b.width, h / b.height); c.imageSmoothingQuality = 'high';
     c.drawImage(b, x + (w - b.width * r) / 2, y + (h - b.height * r) / 2, b.width * r, b.height * r); b.close(); c.restore(); return true;
   }
-  async function page(n, s) {
+  async function page(n, s, noQr) {      // noQr = 완성본: 2쪽 QR 을 안 그림 (QR 은 인쇄용 종이에만)
     const bg = await kit(), cv = document.createElement('canvas'); cv.width = PX; cv.height = PY;
     const c = cv.getContext('2d'); c.drawImage(bg[n - 1], 0, 0, PX, PY); const T = pen(c), D = L.data, name = nameOf(s.name), blue = '#1F5F9F', ink = '#1A1A1A';
     if (n < 3) { const f = n === 1 ? 'RL5' : 'RL7'; [s.seat, s.id, name].forEach((v, i) => T(v, 485.5, [34.6, 57.2, 79.8][i], 11, f, blue, { max: 126 })); }
@@ -199,7 +199,7 @@ window.RLLetter = (function () {
       if (!await cover(c, h && h.whole, 325, 270, 183.5, 298)) T('사진 없음', 416.7, 419, 12, 'RL5', '#8A97A8');
       T(`러셀대치학원 담임 ${nameOf(s.teacher)} 드림`, 298, 678, 20, 'RL3', '#0F2F57', { bold: true, max: 500 });
     }
-    if (n === 2) {
+    if (n === 2 && !noQr) {
       const q = (await qrLib())(0, 'M'); q.addData(`RLW|${D.mon}|${s.id}`); q.make();
       const m = q.getModuleCount(), W = 42, u = W / (m + 4), x0 = 508, y0 = 742; c.fillStyle = '#fff'; c.fillRect(x0, y0, W, W); c.fillStyle = '#000';
       for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) if (q.isDark(i, j)) c.fillRect(x0 + (j + 2) * u, y0 + (i + 2) * u, u + .06, u + .06);
@@ -246,7 +246,7 @@ window.RLLetter = (function () {
     for (const [x, y, w, h, r] of tries) {
       const t = document.createElement('canvas'); t.width = Math.round(w * r); t.height = Math.round(h * r); const c = t.getContext('2d', { willReadFrequently: true }); c.drawImage(cv, x, y, w, h, 0, 0, t.width, t.height);
       const d = c.getImageData(0, 0, t.width, t.height), q = Q(d.data, t.width, t.height), m = q && /^RLW\|(\d{4}-\d\d-\d\d)\|(.+)$/.exec(q.data);
-      if (m) { const a = q.location.topLeftCorner, b = q.location.topRightCorner; return { mon: m[1], id: m[2], turn: (Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 2)) + 4) % 4 }; }
+      if (m) { const a = q.location.topLeftCorner, b = q.location.topRightCorner; const at = (p) => [x + p.x / r, y + p.y / r], l = q.location; return { mon: m[1], id: m[2], quad: [l.topLeftCorner, l.topRightCorner, l.bottomRightCorner, l.bottomLeftCorner].map(at), turn: (Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 2)) + 4) % 4 }; }
     }
     return null;
   }
@@ -254,12 +254,39 @@ window.RLLetter = (function () {
     if (!k) return cv; const o = document.createElement('canvas'), odd = k % 2; o.width = odd ? cv.height : cv.width; o.height = odd ? cv.width : cv.height;
     const c = o.getContext('2d'); c.translate(o.width / 2, o.height / 2); c.rotate(-k * Math.PI / 2); c.drawImage(cv, -cv.width / 2, -cv.height / 2); return o;
   }
+  // QR 지우기: 네 꼭짓점을 조금 키운 자리만 둘레의 종이색으로 덮음 (비스듬한 종이도 그 모양대로)
+  function wipe(cv, quad) {
+    const c = cv.getContext('2d'), cx = quad.reduce((a, p) => a + p[0], 0) / 4, cy = quad.reduce((a, p) => a + p[1], 0) / 4, big = (k) => quad.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]);
+    const ring = big(1.2), px = []; ring.forEach(([x0, y0], i) => { const [x1, y1] = ring[(i + 1) % 4]; for (let t = 0; t < 1; t += .04) { const x = Math.round(x0 + (x1 - x0) * t), y = Math.round(y0 + (y1 - y0) * t); if (x >= 0 && y >= 0 && x < cv.width && y < cv.height) px.push([...c.getImageData(x, y, 1, 1).data]); } });
+    px.sort((a, b) => (b[0] + b[1] + b[2]) - (a[0] + a[1] + a[2])); const m = px[Math.floor(px.length / 3)] || [255, 255, 255];      // 밝은 쪽 = 종이 (글씨 · 줄은 어두움)
+    c.fillStyle = `rgb(${m[0]},${m[1]},${m[2]})`; c.beginPath(); big(1.1).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill();
+  }
+  // QR 을 못 읽은 종이: 바로 선 종이의 오른쪽 아래에서 어두운 네모 덩어리를 찾음 (흐려도 됨). 없으면 null (아무것도 안 지움)
+  function guessQr(cv) {
+    const kx = cv.width / PW, ky = cv.height / PH, x0 = 485, y0 = 712, n = 45, h = 42, c = cv.getContext('2d'), sum = new Float64Array(n * h), all = new Uint32Array(n * h);
+    const d = c.getImageData(Math.round(x0 * kx), Math.round(y0 * ky), Math.round(n * 2 * kx), Math.round(h * 2 * ky)), W = d.width;
+    for (let y = 0; y < d.height; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, g = Math.min(h - 1, Math.floor(y / ky / 2)) * n + Math.min(n - 1, Math.floor(x / kx / 2)); all[g]++; sum[g] += d.data[i] + d.data[i + 1] + d.data[i + 2]; }
+    const paper = [...sum].map((v, i) => v / (all[i] || 1)).sort((a, b) => b - a)[Math.floor(n * h / 5)], on = new Uint8Array(n * h);
+    // 3×3 칸(6pt) 평균이 종이보다 뚜렷이 어두운 곳만 — 손글씨 한 줄 · 밑줄은 안 걸림
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < n - 1; x++) { let s = 0, t = 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { s += sum[(y + v) * n + x + u]; t += all[(y + v) * n + x + u]; } if (s < t * paper * .78) on[y * n + x] = 1; }
+    let best = null;                                                // 이어진 덩어리 가운데 가장 큰 것
+    on.forEach((v, k) => { if (v !== 1) return; const st = [k], b = { n: 0, a: 1e9, b: 1e9, e: -1, f: -1 }; on[k] = 2;
+      while (st.length) { const q = st.pop(), x = q % n, y = (q - x) / n; b.n++; b.a = Math.min(b.a, x); b.e = Math.max(b.e, x); b.b = Math.min(b.b, y); b.f = Math.max(b.f, y); [q - 1, q + 1, q - n, q + n].forEach(m => { if (on[m] === 1) { on[m] = 2; st.push(m); } }); }
+      if (!best || b.n > best.n) best = b; });
+    if (!best) return null; const w = (best.e - best.a + 1) * 2, g = (best.f - best.b + 1) * 2; if (w < 22 || g < 22 || w > 56 || g > 56 || best.n < (best.e - best.a + 1) * (best.f - best.b + 1) * .6) return null;
+    const X0 = (x0 + best.a * 2 - 1) * kx, X1 = (x0 + best.e * 2 + 3) * kx, Y0 = (y0 + best.b * 2 - 1) * ky, Y1 = (y0 + best.f * 2 + 3) * ky; return [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]];
+  }
+  async function redo(x, fn) {       // 못 찾은 종이 한 장을 다시 그림 (돌리기 · QR 지우기)
+    const b = await createImageBitmap(x.blob); let cv = document.createElement('canvas'); cv.width = b.width; cv.height = b.height; cv.getContext('2d').drawImage(b, 0, 0); b.close();
+    cv = fn(cv) || cv; x.blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .9)); URL.revokeObjectURL(x.url); x.url = URL.createObjectURL(x.blob); x.w = cv.width; x.h = cv.height;
+  }
   async function addScans(files) {
     if (L.busy) return;
     let ok = 0, no = 0, other = 0, dup = 0, n = 0;
     const take = async (cv, from) => {
       busy(`스캔본 읽는 중… ${++n}장`); const q = await readScan(cv), good = q && q.mon === L.mon && L.data.byId[q.id];
-      const t = turned(cv, q ? q.turn : 0), w = t.width, h = t.height, blob = await new Promise(r => t.toBlob(r, 'image/jpeg', .85)), x = { blob, w, h, url: URL.createObjectURL(blob), from };
+      if (q) wipe(cv, q.quad);
+      const t = turned(cv, q ? q.turn : 0), w = t.width, h = t.height, blob = await new Promise(r => t.toBlob(r, 'image/jpeg', .85)), x = { blob, w, h, url: URL.createObjectURL(blob), from, wiped: !!q };
       if (good) { if (L.scans.has(q.id)) dup++; L.scans.set(q.id, x); ok++; } else { x.why = q ? (q.mon !== L.mon ? `${md(q.mon)} 주에 인쇄한 종이` : '이 층에 없는 학생') : 'QR을 못 읽음'; L.loose.push(x); q ? other++ : no++; }
     };
     busy('스캔본 여는 중…');
@@ -285,7 +312,7 @@ window.RLLetter = (function () {
   // ---------- 내보내기 ----------
   async function studentPages(doc, s) {
     await putPage(doc, await jpg(await page(1, s))); const sc = L.scans.get(s.id);
-    if (sc) await putPage(doc, new Uint8Array(await sc.blob.arrayBuffer()), sc.w, sc.h); else await putPage(doc, await jpg(await page(2, s)));
+    if (sc) await putPage(doc, new Uint8Array(await sc.blob.arrayBuffer()), sc.w, sc.h); else await putPage(doc, await jpg(await page(2, s, true)));
     await putPage(doc, await jpg(await page(3, s)));
   }
   const fileHead = () => safe(`가정통신문_${label()}_${L.hall === 'all' ? L.floor + '층' : L.hall + '관'}${L.t ? '_' + L.t : ''}`);
@@ -371,9 +398,9 @@ window.RLLetter = (function () {
           ${hb && hb.whole ? `<img class="lt-ph" src="${hb.whole.url}" alt="${E(L.hall)}관 전체사진" style="width:44px;height:60px">` : ''}</div>
         <p class="meta2">${L.hall === 'all' ? '관을 고르면 사진을 넣을 수 있어요. 이름에 학번이 있는 사진은 전체에서도 돼요.' : m.left > 0 ? `<b style="color:var(--late)">사진이 ${m.left}장 남아요. 잘못 들어간 사진을 [이 사진 빼기] 해 주세요.</b>` : `사진 ${nP}명 / ${list.length}명`}</p></section>
       <section class="panel"><h2>3. 2쪽 인쇄하고 스캔 넣기</h2>
-        <p class="sms-note">2쪽을 인쇄해서 손으로 쓴 뒤, 한꺼번에 스캔한 PDF나 사진을 넣어요. 종이의 QR로 학생을 찾아요. 순서가 섞이거나 거꾸로 스캔해도 괜찮아요.</p>
+        <p class="sms-note">2쪽을 인쇄해서 손으로 쓴 뒤, 한꺼번에 스캔한 PDF나 사진을 넣어요. 종이의 QR로 학생을 찾고, 완성 파일에서는 QR을 지워요. 순서가 섞이거나 거꾸로 스캔해도 괜찮아요. 인쇄는 꼭 [2쪽 인쇄용 PDF]로 해 주세요.</p>
         <div class="lt-r"><button type="button" class="btn-dark" data-a="p2">2쪽 인쇄용 PDF</button><button type="button" class="btn-line" data-pick="scan">스캔본 넣기</button><span class="meta2">스캔 ${nS}명 / ${list.length}명</span></div>
-        ${L.loose.length ? `<div class="lt-ls">${L.loose.map((x, i) => `<div><img src="${x.url}" alt="못 찾은 스캔본"><span>${E(x.from)}<br><b style="color:var(--late)">${E(x.why)}</b></span><select data-loose="${i}" aria-label="학생 고르기"><option value="">학생 고르기</option>${D.list.map(s => `<option value="${E(s.id)}">${E(s.seat)} ${E(s.name)}</option>`).join('')}</select><button type="button" class="lt-s" data-drop="${i}">버리기</button></div>`).join('')}</div>` : ''}</section>
+        ${L.loose.length ? `<div class="lt-ls">${L.loose.map((x, i) => `<div><img src="${x.url}" alt="못 찾은 스캔본"><span>${E(x.from)}<br><b style="color:var(--late)">${E(x.why)}</b></span><select data-loose="${i}" aria-label="학생 고르기"><option value="">학생 고르기</option>${D.list.map(s => `<option value="${E(s.id)}">${E(s.seat)} ${E(s.name)}</option>`).join('')}</select><div class="lt-r"><button type="button" class="lt-s" data-spin="${i}">돌리기</button><button type="button" class="lt-s" data-drop="${i}">버리기</button></div></div>`).join('')}</div>` : ''}</section>
       <section class="panel"><h2>4. 완성 파일 받기</h2>
         <p class="sms-note">1쪽 + 손으로 쓴 2쪽 + 3쪽을 합쳐요. 영어단어 · 아이젠은 연동 전이라 "-"로 나와요. 학생 이름과 사진이 들어가니 다 쓴 파일은 지워 주세요.</p>
         <div class="lt-r"><button type="button" class="btn-dark" data-a="zip">학생별 PDF (zip)</button><button type="button" class="btn-line" data-a="one">하나로 합친 PDF</button><span class="meta2">한 줄 평가 ${nN}명 / ${list.length}명</span></div></section>
@@ -392,7 +419,7 @@ window.RLLetter = (function () {
   async function view(s) {
     try {
       busy('미리보기를 그리는 중…'); const u = [];
-      for (const n of [1, 2, 3]) { const sc = n === 2 && L.scans.get(s.id); u.push(sc ? sc.url : (await page(n, s)).toDataURL('image/jpeg', .85)); }
+      for (const n of [1, 2, 3]) { const sc = n === 2 && L.scans.get(s.id); u.push(sc ? sc.url : (await page(n, s, true)).toDataURL('image/jpeg', .85)); }
       busy(''); X.modal(`${s.seat} · ${label()}`, `${nameOf(s.name)} 미리보기`, `<div class="lt-pv">${u.map((x, i) => `<img src="${x}" alt="${i + 1}쪽">`).join('')}</div><button type="button" class="btn-line" data-x style="align-self:flex-end">닫기</button>`, 1500);
     } catch (e) { busy(''); fail(e); }
   }
@@ -413,6 +440,7 @@ window.RLLetter = (function () {
       if (d.a === 'photozip') return exportPhotos(); if (['p2', 'zip', 'one'].includes(d.a)) return exportAs(d.a);
       if (d.pick === 'photos') return pick('image/*', true, addPhotos); if (d.pick === 'scan') return pick('application/pdf,image/*', true, addScans);
       if (d.pick === 'whole') { const h = L.hall; return pick('image/*', false, async ([f]) => { try { busy('사진 여는 중…'); hallBox(h).whole = await shrink(f); } catch (e) { fail(e); } busy(''); }); }
+      if (d.spin) { const x = L.loose[+d.spin]; busy('돌리는 중…'); try { await redo(x, cv => turned(cv, 3)); } catch (e) { fail(e); } return busy(''); }
       if (d.drop) { L.loose.splice(+d.drop, 1); return draw(); }
       const tr = b.closest('tr[data-id]'); if (!tr || !d.r) return; const s = D.byId[tr.dataset.id], h = L.halls[s.hall];
       if (d.r === 'view') return view(s); if (d.r === 'unscan') { L.scans.delete(s.id); return draw(); }
@@ -428,7 +456,12 @@ window.RLLetter = (function () {
     root.addEventListener('change', (ev) => {
       const t = ev.target, d = t.dataset;
       if (d.f) { L[d.f] = t.value; draw(); } if (d.g1) { t.checked ? L.grades.add(d.g1) : L.grades.delete(d.g1); draw(); }
-      if (d.loose && t.value) { const x = L.loose[+d.loose]; if (L.scans.has(t.value) && !confirm('이 학생은 이미 스캔본이 있어요. 바꿀까요?')) { t.value = ''; return; } L.loose.splice(+d.loose, 1); L.scans.set(t.value, x); draw(); }
+      if (d.loose && t.value) {
+        const x = L.loose[+d.loose], id = t.value; if (L.scans.has(id) && !confirm('이 학생은 이미 스캔본이 있어요. 바꿀까요?')) { t.value = ''; return; }
+        L.loose.splice(+d.loose, 1); L.scans.set(id, x); if (x.wiped) return draw();
+        busy('QR 지우는 중…'); let q = null;
+        redo(x, cv => { q = guessQr(cv); if (q) wipe(cv, q); }).then(() => { if (!q) X.toast('QR 자리를 찾지 못해 그대로 두었어요. [미리보기]로 확인해 주세요.', { err: true }); }).catch(fail).finally(() => busy(''));
+      }
     });
     window.addEventListener('beforeunload', (ev) => { if (L.dirty || pend.size || L.scans.size || L.pin.size || Object.values(L.halls).some(h => h.photos.length)) { ev.preventDefault(); ev.returnValue = ''; } });
   }
@@ -441,6 +474,6 @@ window.RLLetter = (function () {
       if (L.data && L.data.mon === L.mon && L.data.floor === X.S.floor) { if (!root.firstElementChild) draw(); return; }
       load();
     },
-    _t: { L, match, page, readScan, weekName, shotAt },            // 시험용
+    _t: { L, match, page, readScan, wipe, guessQr, weekName, shotAt },            // 시험용
   };
 })();
