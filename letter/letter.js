@@ -193,6 +193,60 @@ window.RLLetter = (function () {
     busy('');
   }
 
+  // ---------- 차주 일정표 ----------
+  //  한 줄 = 일정 하나. "1월 12일 화요일 14시 설명회 연사 : 홍길동 장소 : 203호" → 날짜 · 시간 · 내용 · 연사 · 장소로 나눔. 안 맞는 줄은 그대로 한 줄로 (빠지지 않음)
+  const PLAN_MAX = 8, DOW = '일월화수목금토';
+  function planRows(text, mon) {
+    const lines = String(text || '').split('\n').map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean), warn = [], head = { who: '', at: '' };
+    const wd = '(?: ?\\(?([월화수목금토일])(?:요일\\)?|\\)|(?=[ ~]|$)))?', dayRe = new RegExp(`^(\\d{1,2})(?:월 ?|[/.] ?)(\\d{1,2})일?(?![\\d시:])${wd}(?: ?[~–-] ?(?:(\\d{1,2})(?:월 ?|[/.] ?))?(\\d{1,2})일?(?![\\d시:])${wd})?[ ,]*`);
+    const one = '(?:(?:오전|오후|낮|저녁) ?)?\\d{1,2}(?:시(?: ?\\d{1,2}분| ?반(?= |$|[~–-]))?|:\\d{2})', timeRe = new RegExp(`^${one}(?: ?[~–-] ?${one}| ?부터)?(?=[ ,]|$)[ ,]*`);
+    const day = (m, d, w) => {
+      m = +m; d = +d; if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+      let y = +mon.slice(0, 4); if (m < +mon.slice(5, 7) - 6) y++; const real = DOW[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+      if (w && w !== real) warn.push(`${m}월 ${d}일은 ${real}요일이에요. 요일을 확인해 주세요.`);
+      return { m, d, w: w || real };
+    };
+    const rows = lines.slice(0, PLAN_MAX).map(raw => {
+      let t = raw.replace(/^[-•·*▶▪■□○●] ?/, ''), date = '', time = '', who = '', at = '';
+      const d = dayRe.exec(t), a = d && day(d[1], d[2], d[3]);
+      if (a) { const b = d[5] ? day(d[4] || d[1], d[5], d[6]) : 0; if (b !== null) { date = !b ? `${a.m}월 ${a.d}일 (${a.w})` : `${a.m}월 ${a.d}${b.m === a.m ? '' : '일'}~${b.m === a.m ? '' : b.m + '월 '}${b.d}일 (${a.w}~${b.w})`; t = t.slice(d[0].length); } }
+      const h = timeRe.exec(t); if (h) { time = h[0].replace(/[ ,]+$/, ''); t = t.slice(h[0].length); }
+      const cut = t.split(/(?:^|[ ,/|(])(연사|강사|발표자|장소|위치) ?[:：] ?/); let body = cut[0];
+      for (let i = 1; i < cut.length; i += 2) { const k = /장소|위치/.test(cut[i]) ? 'at' : 'who', v = cut[i + 1].replace(/[ ,/|]+$/, ''); head[k] = head[k] && head[k] !== cut[i] ? { who: '연사', at: '장소' }[k] : cut[i]; if (k === 'at') at = at ? `${at}, ${v}` : v; else who = who ? `${who}, ${v}` : v; }
+      body = body.replace(/^[ :,/|-]+|[ ,/|-]+$/g, '');
+      return date || time || who || at ? { date, time, body, who, at } : { note: raw };
+    });
+    if (lines.length > PLAN_MAX) warn.push(`${PLAN_MAX}줄까지만 들어가요. 뒤의 ${lines.length - PLAN_MAX}줄은 빠져요.`);
+    const has = (k) => rows.some(x => x[k]), cols = [['date', '날짜'], ['time', '시간'], ['body', '내용'], ['who', head.who || '연사'], ['at', head.at || '장소']].filter(([k]) => k === 'body' ? rows.some(x => !x.note) : has(k));
+    return { rows, cols, warn };
+  }
+  function drawPlan(c, T, bottom) {   // 칸 위쪽 661pt ~ bottom. 줄 수에 맞춰 높이와 글씨 크기를 정함
+    const { rows, cols } = planRows(L.data.week.plan, L.data.mon); if (!rows.length) return;
+    const X0 = 42, X1 = 558, y0 = 668, hh = cols.length ? 17 : 0, ink = '#1A1A1A', blue = '#1F5F9F', room = bottom - 7 - y0 - hh; let h = Math.min(23, room / rows.length), z = Math.max(7.6, Math.min(9.6, h * .5));
+    const mw = (t, bold) => { c.font = `${bold ? 'bold ' : ''}${z}px RL3, Pretendard, sans-serif`; return c.measureText(t).width; };
+    const cap = { date: 140, time: 92, who: 100, at: 110 }, W = {}; let left = X1 - X0;
+    cols.forEach(([k, n]) => { if (k !== 'body') left -= W[k] = Math.min(cap[k], Math.max(mw(n, true), ...rows.map(x => mw(x[k] || '', k === 'date'))) + 18); }); W.body = left;
+    const long = (r) => r.note ? mw(r.note) > (X1 - X0 - 18) * 1.1 : mw(r.body) > (W.body - 16) * 1.1, w8 = rows.map(r => long(r) ? 1.6 : 1), sum = w8.reduce((a, v) => a + v, 0);   // 긴 줄은 칸을 높여 두 줄로
+    h = Math.min(23, room / sum); z = Math.max(7.2, Math.min(z, h * .62)); const H = hh + h * sum;
+    c.fillStyle = '#fff'; c.fillRect(X0, y0, X1 - X0, H); if (hh) { c.fillStyle = '#E4EDF7'; c.fillRect(X0, y0, X1 - X0, hh); }
+    const line = (x1, y1, x2, y2, col = '#CBD6E2') => { c.strokeStyle = col; c.lineWidth = .6; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+    let x = X0; cols.forEach(([k, n], i) => { T(n, x + W[k] / 2, y0 + hh / 2 + .4, 8.6, 'RL5', blue); if (i) line(x, y0, x, y0 + hh); x += W[k]; });
+    const text = (t, x, y, max, o) => {                                            // 길면 두 줄로, 그래도 길면 줄여서
+      const w = mw(t, o.bold), sp = [...t.matchAll(/ /g)].map(m => m.index); if (w <= max || !sp.length || w < max * 1.1) return T(t, x, y, z, 'RL3', o.color || ink, { ...o, max });
+      const at = sp.reduce((a, b) => Math.abs(b - t.length / 2) < Math.abs(a - t.length / 2) ? b : a), z2 = Math.min(z, h * .68); T(t.slice(0, at), x, y - h * .37, z2, 'RL3', o.color || ink, { ...o, max }); T(t.slice(at + 1), x, y + h * .4, z2, 'RL3', o.color || ink, { ...o, max });
+    };
+    let yy = y0 + hh; rows.forEach((r, i) => {
+      const y = yy, rh = h * w8[i], m = y + rh / 2 + .3; yy += rh; line(X0, y, X1, y);
+      if (r.note) return text(r.note, X0 + 9, m, X1 - X0 - 18, { align: 'left' });
+      let x = X0; cols.forEach(([k], j) => { if (j) line(x, y, x, y + rh); if (r[k]) k === 'body' ? text(r[k], x + 9, m, W[k] - 16, { align: 'left' }) : text(r[k], x + W[k] / 2, m, W[k] - 8, k === 'date' ? { bold: true, color: blue } : {}); x += W[k]; });
+    });
+    line(X0, y0, X1, y0, '#7FA3C7'); line(X0, y0 + H, X1, y0 + H, '#7FA3C7');
+  }
+  function planView(text) {           // 입력 칸 아래 미리보기
+    const { rows, cols, warn } = planRows(text, L.data.mon); if (!rows.length) return '';
+    return `<div class="lt-w"><table class="lt-t">${cols.length ? `<thead><tr>${cols.map(x => `<th>${x[1]}</th>`).join('')}</tr></thead>` : ''}<tbody>${rows.map(r => r.note ? `<tr><td colspan="${cols.length || 1}">${E(r.note)}</td></tr>` : `<tr>${cols.map(([k]) => `<td${k === 'body' ? '' : ' style="white-space:nowrap"'}>${E(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${warn.map(w => `<p class="meta2" style="margin-top:6px"><b style="color:var(--late)">${E(w)}</b></p>`).join('')}`;
+  }
+
   // ---------- 종이 그리기 ----------
   function pen(c) {
     c.setTransform(K, 0, 0, K, 0, 0); c.textBaseline = 'middle';
@@ -252,7 +306,7 @@ window.RLLetter = (function () {
         c.fillStyle = '#1B2430'; c.beginPath(); c.arc(x, y, 6.6, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(x - 2.9, y + .2); c.lineTo(x - .8, y + 2.4); c.lineTo(x + 3, y - 2.2); c.stroke();
         T(t, x + 10, y, 8.6, 'RL3', red ? '#FF0000' : ink, { align: 'left', max: two ? 148 : 310 });
       });
-      D.week.plan.split('\n').slice(0, 8).forEach((t, i) => T(t, 52, 683 + i * 13, 8.6, 'RL3', '#E00000', { align: 'left', max: 485 }));
+      drawPlan(c, T, noNote() ? 792 + UP : 792);
     }
     return cv;
   }
@@ -585,7 +639,7 @@ window.RLLetter = (function () {
         <p class="meta2">${F.off ? 'work_step69.sql 을 실행하면 고를 수 있어요.' : '고르면 바로 저장되고, 다음 주도 이대로 이어져요. 미리보기 · PDF · 학부모 페이지에 똑같이 들어가요.'}</p>
         ${fresh.length ? `<div class="lt-r"><b>${L.floor}층에서 처음 받는 학생 ${fresh.length}명은 1~3쪽이에요.</b><label class="chk"><input type="checkbox" data-only ${L.only ? 'checked' : ''} ${dis}> 이 학생만 보기</label><button type="button" class="lt-s" data-a="allp3">모두 3쪽만으로</button></div>` : ''}
         <label class="ctl">주 이름 <input class="sms-in" id="ltLabel" maxlength="20" value="${E(D.week.label)}" placeholder="${weekName(L.mon)}" style="width:150px;height:38px"></label>
-        <label class="meta2" for="ltPlan">차주 일정표 (8줄까지, 모든 학생에게 똑같이 들어가요)</label><textarea class="sms-in" id="ltPlan" maxlength="1000" rows="5" style="width:100%;height:auto;padding:10px">${E(D.week.plan)}</textarea>
+        <label class="meta2" for="ltPlan">차주 일정표 (8줄까지, 모든 학생에게 똑같이 들어가요). 한 줄에 일정 하나씩 쓰면 표로 나눠져요.</label><textarea class="sms-in" id="ltPlan" maxlength="1000" rows="5" placeholder="1월 12일 화요일 14시 입시 설명회 연사 : 홍길동 장소 : 203호" style="width:100%;height:auto;padding:10px">${E(D.week.plan)}</textarea><div data-plan>${planView(L.draft ? L.draft[1] : D.week.plan)}</div>
         <div class="lt-r"><span class="meta2" data-avg>${avgText()}</span><button type="button" class="btn-dark" data-a="week" style="margin-left:auto">저장</button></div></section>
       ${A ? `<section class="panel"><h2>2. 사진</h2>
         <p class="sms-note">관을 고르고 좌석 순서대로 찍은 사진을 한꺼번에 넣어요. 결석한 학생은 아래 표에서 [사진 없음]을 누르면 뒤 사진이 한 칸씩 밀려요.<br>사진은 [올리기] 전까지 서버에 올라가지 않아요. 새로고침하면 사라지니 [짝지은 사진 내려받기]로 보관해 두세요. 그 파일을 다시 넣으면 자동으로 짝지어져요.</p>
@@ -660,7 +714,7 @@ window.RLLetter = (function () {
     });
     root.addEventListener('input', (ev) => {
       const t = ev.target;
-      if (t.id === 'ltLabel' || t.id === 'ltPlan') { L.dirty = true; L.draft = [$q('#ltLabel').value, $q('#ltPlan').value]; }
+      if (t.id === 'ltLabel' || t.id === 'ltPlan') { L.dirty = true; L.draft = [$q('#ltLabel').value, $q('#ltPlan').value]; if (t.id === 'ltPlan') $q('[data-plan]').innerHTML = planView(t.value); }
       if (t.dataset.n) { const s = L.data.byId[t.closest('tr').dataset.id]; s[t.dataset.n] = t.value; root.querySelector(`[data-ns="${CSS.escape(s.id)}"]`).textContent = '저장 중…'; noteChanged(s); }
     });
     root.addEventListener('change', (ev) => {
@@ -684,6 +738,6 @@ window.RLLetter = (function () {
       if (L.data && L.data.mon === L.mon && L.data.floor === X.S.floor) { if (!root.firstElementChild) draw(); return; }
       load();
     },
-    _t: { L, match, page, readScan, wipe, guessQr, weekName, shotAt },            // 시험용
+    _t: { L, match, page, readScan, wipe, guessQr, weekName, shotAt, planRows },            // 시험용
   };
 })();
