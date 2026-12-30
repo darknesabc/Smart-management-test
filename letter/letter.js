@@ -9,7 +9,7 @@ window.RLLetter = (function () {
   const PW = 595.25, PH = 841.87, PX = 1654, PY = 2339, K = PX / PW; // A4 (pt) · 200dpi
   const CLS = ['HS', '서/의치대', '연고대', '블루', '그린'], GRADES = ['고1', '고2', '고3', 'N수'];
   const EDU_NAME = { '전자기기 부정사용': '학습목적 외 전자기기 부정 사용', '취침강제하원(7회)': '취침 강제하원(당일 7회)' };
-  const L = { mon: null, floor: null, data: null, busy: '', err: '', hall: 'all', t: '', cls: '', grades: new Set(['고1', '고2', '고3']),
+  const L = { mon: null, floor: null, data: null, busy: '', err: '', hall: 'all', t: '', cls: '', st: '', grades: new Set(['고1', '고2', '고3']),
     halls: {}, pin: new Map(), scans: new Map(), loose: [], dirty: false, only: false, seq: 0, board: null, files: {}, pubErr: '' };
 
   // ---------- 작은 도구 ----------
@@ -48,7 +48,8 @@ window.RLLetter = (function () {
 
   // ---------- 자료 ----------
   const refDay = (mon) => { const sun = X.addDays(mon, 6); return sun < X.S.today ? sun : X.S.today; };
-  const alive = (s) => s.name && !s.left && s.status !== '입학예정' && s.status !== '잔여석';
+  const alive = (s) => s.name && !s.left && s.status !== '입학예정' && s.status !== '잔여석';          // 반별 평균은 이 학생들만
+  const isPre = (s) => !!s.name && !s.left && s.status === '입학예정';                                 // 명단에는 나오지만 2쪽 인쇄만 (완성 파일 · 올리기 · 사진 짝짓기에서 뺌)
   // 한 층의 그 주 지각 · 취침 · 교육점수
   async function floorStats(floor, mon) {
     const ref = refDay(mon), m0 = ref.slice(0, 7) + '-01', months = [...new Set([mon.slice(0, 7) + '-01', m0])], from = mon < m0 ? mon : m0;
@@ -77,7 +78,7 @@ window.RLLetter = (function () {
       const ref = refDay(mon), days = Array.from({ length: 7 }, (_, i) => X.addDays(mon, i));
       const sheets = await Promise.all(days.map(d => rpc('work_sheet', { p_day: d, p_floor: floor })));
       const base = sheets[days.indexOf(ref)] || sheets[0];
-      const list = (base.students || []).filter(alive).map(s => ({ id: String(s.student_id), seat: s.seat_no || '', name: s.name, teacher: s.teacher || '', grade: s.grade || '', cls: s.class || '', hall: hallOf(s.seat_no), sched: {} })).sort((a, b) => X.cmpSeat(a.seat, b.seat));
+      const list = (base.students || []).filter(s => alive(s) || isPre(s)).map(s => ({ pre: isPre(s), id: String(s.student_id), seat: s.seat_no || '', name: s.name, teacher: s.teacher || '', grade: s.grade || '', cls: s.class || '', hall: hallOf(s.seat_no), sched: {} })).sort((a, b) => X.cmpSeat(a.seat, b.seat));
       const byId = Object.fromEntries(list.map(s => [s.id, s]));
       sheets.forEach((sh, d) => (sh.sched || []).forEach(x => {
         const s = byId[x.student_id]; if (!s) return;
@@ -116,8 +117,8 @@ window.RLLetter = (function () {
 
   function targets() {
     if (!L.data) return [];
-    const only = L.only && !L.data.form.full && L.data.list.some(full);          // [이 학생만 보기] = 처음 받는 학생만
-    return L.data.list.filter(s => (!s.grade || L.grades.has(s.grade)) && (L.hall === 'all' || s.hall === L.hall) && (!L.t || s.teacher === L.t) && (!L.cls || clsOf(s.cls) === L.cls) && (!only || full(s)));
+    const only = L.only && !L.data.form.full && L.data.list.some(s => full(s) && !s.pre);          // [이 학생만 보기] = 처음 받는 학생만
+    return L.data.list.filter(s => (!s.grade || L.grades.has(s.grade)) && (L.hall === 'all' || s.hall === L.hall) && (!L.t || s.teacher === L.t) && (!L.cls || clsOf(s.cls) === L.cls) && (!only || full(s) && !s.pre) && (!L.st || (L.st === 'pre') === s.pre));
   }
 
   // ---------- 사진 ----------
@@ -168,7 +169,7 @@ window.RLLetter = (function () {
         const h = hallBox(L.hall), ks = await Promise.all(rest.map(async f => ({ f, t: await shotAt(f) })));
         const timed = ks.every(k => k.t); ks.sort((a, b) => (timed ? a.t.localeCompare(b.t) : 0) || a.f.name.localeCompare(b.f.name, 'ko', { numeric: true }));
         const ph = []; for (const k of ks) ph.push(await step(k.f));
-        const now = targets().filter(full).map(s => s.id);
+        const now = targets().filter(s => full(s) && !s.pre).map(s => s.id);
         if (h.photos.length && !confirm(`${L.hall}관에 이미 넣은 사진 ${h.photos.length}장이 있어요.\n[확인] 새 사진 ${ph.length}장으로 바꾸기\n[취소] 그대로 두기`)) return busy('');
         now.forEach(id => { const s = ids[id]; if (s.hall === L.hall && !pins.some(p => p[0] === id)) L.pin.delete(id); });
         h.photos = ph; h.ids = now; h.absent = new Set();
@@ -183,7 +184,7 @@ window.RLLetter = (function () {
   // ---------- 이번 주 양식 (work_step69.sql) ----------
   const UP = 144 / K;                                                // 한 줄 평가를 숨기면 그 아래를 이만큼(pt) 올림 (bg3b.webp 도 같은 만큼 올린 그림)
   //  3쪽만 보내는 주에도 처음 받는 학생(1~3쪽을 받은 적 없음, 서버가 알려 줌)은 1~3쪽. [처음 받는 학생]을 3쪽만으로 고르면 모두 3쪽
-  const full = (s) => L.data.form.full || L.data.form.fresh && !!(L.files[s.id] || {}).new;
+  const full = (s) => L.data.form.full || L.data.form.fresh && (s.pre || !!(L.files[s.id] || {}).new);
   const pagesOf = (s) => full(s) ? [1, 2, 3] : [3];                  // 보낼 쪽
   const noNote = () => !L.data.form.note;
   async function saveForm(k, v) {
@@ -303,12 +304,15 @@ window.RLLetter = (function () {
   }
   async function addScans(files) {
     if (L.busy) return;
-    let ok = 0, no = 0, other = 0, dup = 0, n = 0;
+    let ok = 0, no = 0, other = 0, dup = 0, n = 0, early = 0;
+    if (!L.board) await loadBoard();
+    // 2쪽은 첫 통신문에만 들어가요 → 아직 1~3쪽을 받은 적 없는 학생은 예전 주에 미리 인쇄한 종이도 맞는 종이
+    const first = (s) => s.pre || !!(L.files[s.id] || {}).new;
     const take = async (cv, from) => {
-      busy(`스캔본 읽는 중… ${++n}장`); const q = await readScan(cv), good = q && q.mon === L.mon && L.data.byId[q.id];
+      busy(`스캔본 읽는 중… ${++n}장`); const q = await readScan(cv), st = q && L.data.byId[q.id], good = st && (q.mon === L.mon || q.mon < L.mon && first(st));
       if (q) wipe(cv, q.quad);
       const t = turned(cv, q ? q.turn : 0), w = t.width, h = t.height, blob = await new Promise(r => t.toBlob(r, 'image/jpeg', .85)), x = { blob, w, h, url: URL.createObjectURL(blob), from, wiped: !!q };
-      if (good) { if (L.scans.has(q.id)) dup++; L.scans.set(q.id, x); ok++; } else { x.why = q ? (q.mon !== L.mon ? `${md(q.mon)} 주에 인쇄한 종이` : '이 층에 없는 학생') : 'QR을 못 읽음'; L.loose.push(x); q ? other++ : no++; }
+      if (good) { if (L.scans.has(q.id)) dup++; L.scans.set(q.id, x); ok++; if (q.mon !== L.mon) early++; } else { x.why = q ? (q.mon !== L.mon ? `${md(q.mon)} 주에 인쇄한 종이` : '이 층에 없는 학생') : 'QR을 못 읽음'; L.loose.push(x); q ? other++ : no++; }
     };
     busy('스캔본 여는 중…');
     try {
@@ -325,7 +329,7 @@ window.RLLetter = (function () {
           const r = Math.min(1, 2339 / Math.max(b.width, b.height)), cv = document.createElement('canvas'); cv.width = Math.round(b.width * r); cv.height = Math.round(b.height * r); cv.getContext('2d').drawImage(b, 0, 0, cv.width, cv.height); b.close(); await take(cv, f.name);
         }
       }
-      X.toast(`${ok}장을 학생과 짝지었어요.${dup ? ` 같은 학생 ${dup}장은 나중 것으로 바꿨어요.` : ''}${no + other ? ` 못 찾은 ${no + other}장은 아래에서 골라 주세요.` : ''}`, no + other ? { err: true } : {});
+      X.toast(`${ok}장을 학생과 짝지었어요.${dup ? ` 같은 학생 ${dup}장은 나중 것으로 바꿨어요.` : ''}${early ? ` 미리 인쇄한 종이 ${early}장도 들어 있어요.` : ''}${no + other ? ` 못 찾은 ${no + other}장은 아래에서 골라 주세요.` : ''}`, no + other ? { err: true } : {});
     } catch (e) { fail(e); }
     busy('');
   }
@@ -351,8 +355,9 @@ window.RLLetter = (function () {
     if (!L.data.avg) miss.push([list.length, '반별 평균']); if (!L.data.week.plan) miss.push([list.length, '차주 일정']);
     return !miss.length || confirm(`아직 빈 곳이 있어요.\n${miss.map(([n, t]) => `· ${t}: ${n}명`).join('\n')}\n\n이대로 ${word}?`);
   }
+  const enrolled = () => targets().filter(s => !s.pre), PRE_NO = '입학예정 학생은 2쪽 인쇄만 돼요. 나머지는 명렬에서 신규로 바뀐 뒤에 할 수 있어요.';
   async function exportAs(kind) {
-    const list = kind === 'p2' ? targets().filter(full) : targets(); if (!await ready(list, kind === 'p2')) return;
+    const list = kind === 'p2' ? targets().filter(full) : enrolled(); if (!list.length && targets().length && kind !== 'p2') return X.toast(PRE_NO, { err: true }); if (!await ready(list, kind === 'p2')) return;
     busy('PDF 만드는 중…');
     try {
       const { PDFDocument } = await pdfLib(); let zip = null, all = null;
@@ -391,7 +396,7 @@ window.RLLetter = (function () {
     return P.pack(out, noNote());
   }
   async function measure() {          // 서버에 안 올리고 크기만
-    const list = targets().filter(s => !(L.files[s.id] || {}).skip); if (!await ready(list, false, '재 볼까요')) return;
+    const list = enrolled().filter(s => !(L.files[s.id] || {}).skip); if (!list.length && targets().length) return X.toast(PRE_NO, { err: true }); if (!await ready(list, false, '재 볼까요')) return;
     try {
       let sum = 0, max = 0, n = 0;
       for (const s of list) { busy(`크기 재는 중… ${++n}/${list.length}`); const b = await bundle(s); sum += b.size; max = Math.max(max, b.size); await tick(); }
@@ -400,7 +405,7 @@ window.RLLetter = (function () {
     } catch (e) { busy(''); fail(e); }
   }
   async function upload() {
-    const D = L.data, all = targets(); if (!L.board) return X.toast(L.pubErr || '잠시 뒤 다시 눌러 주세요.', { err: true });
+    const D = L.data, all = enrolled(); if (!L.board) return X.toast(L.pubErr || '잠시 뒤 다시 눌러 주세요.', { err: true }); if (!all.length && targets().length) return X.toast(PRE_NO, { err: true });
     const has = (s) => L.files[s.id] || {}, skip = all.filter(s => has(s).skip);
     // 새로고침 뒤 사진 · 스캔본 없이 다시 올려서 빈 것으로 덮는 일을 막음
     const lose = all.filter(s => full(s) && !has(s).skip && has(s).st && (has(s).photo && !photoOf(s) || has(s).scan && !L.scans.has(s.id)));
@@ -467,7 +472,7 @@ window.RLLetter = (function () {
       <p class="meta2">저장 공간 ${mb(b.used)} / 1GB${b.used > 750 * 1048576 ? ' <b style="color:var(--late)">거의 찼어요</b>' : ''}${b.old ? ` · 지난주 것 ${b.old}명분이 아직 있어요 (공개하면 지워져요)` : ''}</p></section>`;
   }
   function pubCell(s) {
-    if (!L.board) return ''; const f = L.files[s.id] || {}, btn = (k, t) => `<button type="button" class="lt-s" data-r="${k}">${t}</button>`;
+    if (s.pre) return '<span class="meta2">입학한 뒤에</span>'; if (!L.board) return ''; const f = L.files[s.id] || {}, btn = (k, t) => `<button type="button" class="lt-s" data-r="${k}">${t}</button>`;
     if (f.skip) return `<b>종이로 전달</b><div class="lt-r" style="margin-top:4px">${btn('unskip', '페이지로 바꾸기')}</div>`;
     const st = f.st ? `<b style="color:${ST[f.st][1]}">${ST[f.st][0]}</b>${f.st === 'open' ? `<br><span class="meta2">${f.first ? new Date(f.first).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) + ' 봄' : '아직 안 봄'}</span>` : ''}` : '<span class="meta2">안 올림</span>';
     return `${st}<div class="lt-r" style="margin-top:4px;gap:4px">${f.st ? btn('vup', '올린 것') : ''}${f.st === 'held' ? btn('unhold', '다시 준비') : f.st ? btn('hold', '내리기') : ''}${btn('recode', '새 링크')}${btn('skip', '종이로')}</div>`;
@@ -513,11 +518,11 @@ window.RLLetter = (function () {
     if (!D) { root.innerHTML = top + `<div class="empty-note">${L.err ? E(L.err) : '불러오는 중이에요…'}</div>`; return; }
     const list = targets(), uniq = (f) => [...new Set(D.list.map(f).filter(Boolean))], halls = uniq(s => s.hall), hb = L.halls[L.hall], m = L.hall === 'all' ? null : match(L.hall);
     const opt = (a, cur, all) => `<option value="">${all}</option>` + a.map(v => `<option ${v === cur ? 'selected' : ''}>${E(v)}</option>`).join('');
-    const nP = list.filter(s => full(s) && photoOf(s)).length, nS = list.filter(s => full(s) && L.scans.has(s.id)).length, nN = list.filter(s => s.n1 || s.n2).length, F = D.form, A = F.full || list.some(full), L3 = list.filter(full), fresh = F.full ? [] : D.list.filter(s => (!s.grade || L.grades.has(s.grade)) && full(s)), off = F.off || L.busy ? 'disabled' : '';
+    const nPre = list.filter(s => s.pre).length, nP = list.filter(s => full(s) && photoOf(s)).length, nS = list.filter(s => full(s) && L.scans.has(s.id)).length, nN = list.filter(s => !s.pre && (s.n1 || s.n2)).length, F = D.form, A = F.full || list.some(full), L3 = list.filter(s => full(s) && !s.pre), fresh = F.full ? [] : D.list.filter(s => !s.pre && (!s.grade || L.grades.has(s.grade)) && full(s)), off = F.off || L.busy ? 'disabled' : '';
     root.innerHTML = top + `
     <div class="toolbar"><div class="halls"><button type="button" data-hall="all" class="${L.hall === 'all' ? 'on' : ''}">전체</button>${halls.map(h => `<button type="button" data-hall="${E(h)}" class="${h === L.hall ? 'on' : ''}">${E(h)}관</button>`).join('')}</div>
       <label class="ctl">담임 <select data-f="t">${opt(uniq(s => s.teacher).sort(), L.t, '전체')}</select></label><label class="ctl">반 <select data-f="cls">${opt(uniq(s => clsOf(s.cls)).sort(), L.cls, '전체')}</select></label>
-      ${GRADES.map(g => `<label class="chk"><input type="checkbox" data-g1="${g}" ${L.grades.has(g) ? 'checked' : ''}> ${g}</label>`).join('')}<b class="num">${list.length}명</b></div>
+      ${GRADES.map(g => `<label class="chk"><input type="checkbox" data-g1="${g}" ${L.grades.has(g) ? 'checked' : ''}> ${g}</label>`).join('')}<label class="ctl">구분 <select data-f="st"><option value="">전체</option><option value="in" ${L.st === 'in' ? 'selected' : ''}>재원생만</option><option value="pre" ${L.st === 'pre' ? 'selected' : ''}>입학예정만</option></select></label><b class="num">${list.length}명${nPre ? ` (입학예정 ${nPre}명)` : ''}</b></div>
     <div class="lt-g">
       <section class="panel"><h2>1. 이번 주 공통 내용</h2>
         <div class="lt-r"><label class="ctl">보낼 쪽 <select data-form="full" ${off}><option value="1" ${F.full ? 'selected' : ''}>1~3쪽 모두</option><option value="" ${F.full ? '' : 'selected'}>3쪽만</option></select></label><label class="ctl">${F.full ? '' : `처음 받는 학생 <select data-form="fresh" ${off}><option value="1" ${F.fresh ? 'selected' : ''}>첫 통신문은 1~3쪽</option><option value="" ${F.fresh ? '' : 'selected'}>똑같이 3쪽만</option></select></label><label class="ctl">`}3쪽 한 줄 평가 <select data-form="note" ${off}><option value="1" ${F.note ? 'selected' : ''}>보이기</option><option value="" ${F.note ? '' : 'selected'}>숨기기</option></select></label></div>
@@ -532,21 +537,21 @@ window.RLLetter = (function () {
           ${hb && hb.whole ? `<img class="lt-ph" src="${hb.whole.url}" alt="${E(L.hall)}관 전체사진" style="width:44px;height:60px">` : ''}</div>
         <p class="meta2">${L.hall === 'all' ? '관을 고르면 사진을 넣을 수 있어요. 이름에 학번이 있는 사진은 전체에서도 돼요.' : m.left > 0 ? `<b style="color:var(--late)">사진이 ${m.left}장 남아요. 잘못 들어간 사진을 [이 사진 빼기] 해 주세요.</b>` : `사진 ${nP}명 / ${L3.length}명`}</p></section>
       <section class="panel"><h2>3. 2쪽 인쇄하고 스캔 넣기</h2>
-        <p class="sms-note">2쪽을 인쇄해서 손으로 쓴 뒤, 한꺼번에 스캔한 PDF나 사진을 넣어요. 종이의 QR로 학생을 찾고, 완성 파일에서는 QR을 지워요. 순서가 섞이거나 거꾸로 스캔해도 괜찮아요. 인쇄는 꼭 [2쪽 인쇄용 PDF]로 해 주세요.</p>
+        <p class="sms-note">2쪽을 인쇄해서 손으로 쓴 뒤, 한꺼번에 스캔한 PDF나 사진을 넣어요. 종이의 QR로 학생을 찾고, 완성 파일에서는 QR을 지워요. 순서가 섞이거나 거꾸로 스캔해도 괜찮아요. 인쇄는 꼭 [2쪽 인쇄용 PDF]로 해 주세요.${nPre ? '<br><b>입학예정 학생도 미리 인쇄할 수 있어요.</b> 그 종이는 입학한 뒤 첫 통신문을 만드는 주에 스캔하면 돼요.' : ''}</p>
         <div class="lt-r"><button type="button" class="btn-dark" data-a="p2">2쪽 인쇄용 PDF</button><button type="button" class="btn-line" data-pick="scan">스캔본 넣기</button><span class="meta2">스캔 ${nS}명 / ${L3.length}명</span></div>
         ${L.loose.length ? `<div class="lt-ls">${L.loose.map((x, i) => `<div><img src="${x.url}" alt="못 찾은 스캔본"><span>${E(x.from)}<br><b style="color:var(--late)">${E(x.why)}</b></span><select data-loose="${i}" aria-label="학생 고르기"><option value="">학생 고르기</option>${D.list.map(s => `<option value="${E(s.id)}">${E(s.seat)} ${E(s.name)}</option>`).join('')}</select><div class="lt-r"><button type="button" class="lt-s" data-spin="${i}">돌리기</button><button type="button" class="lt-s" data-drop="${i}">버리기</button></div></div>`).join('')}</div>` : ''}</section>` : ''}
       <section class="panel"><h2>${A ? 4 : 2}. 완성 파일 받기</h2>
         <p class="sms-note">${A ? '1쪽 + 손으로 쓴 2쪽 + 3쪽을 합쳐요.' + (F.full ? '' : ' 처음 받는 학생이 아니면 3쪽만 들어가요.') : '3쪽만 들어가요. 사진과 스캔본은 넣지 않아도 돼요.'} 영어단어 · 아이젠은 연동 전이라 "-"로 나와요. 학생 이름과 사진이 들어가니 다 쓴 파일은 지워 주세요.</p>
-        <div class="lt-r"><button type="button" class="btn-dark" data-a="zip">학생별 PDF (zip)</button><button type="button" class="btn-line" data-a="one">하나로 합친 PDF</button><span class="meta2">${F.note ? `한 줄 평가 ${nN}명 / ${list.length}명` : '한 줄 평가 숨김'}</span></div></section>
+        <div class="lt-r"><button type="button" class="btn-dark" data-a="zip">학생별 PDF (zip)</button><button type="button" class="btn-line" data-a="one">하나로 합친 PDF</button><span class="meta2">${F.note ? `한 줄 평가 ${nN}명 / ${list.length - nPre}명` : '한 줄 평가 숨김'}</span></div></section>
       ${pubPanel()}
     </div>
     <div class="lt-w"><table class="lt-t"><thead><tr><th>좌석</th><th>이름</th>${F.full ? '' : '<th>보낼 쪽</th>'}${A ? '<th>사진</th>' : ''}${F.note ? '<th>한 줄 평가 (첫 줄은 굵게)</th>' : ''}<th>이번 주</th>${A ? '<th>2쪽 스캔</th>' : ''}<th>학부모 페이지</th><th></th></tr></thead><tbody>${list.map(s => {
       const p = photoOf(s), h = L.halls[s.hall], ab = h && h.absent.has(s.id), auto = p && !L.pin.has(s.id);
-      return `<tr data-id="${E(s.id)}"><td class="num"><b>${E(s.seat)}</b></td><td><b>${E(s.name)}</b><br><span class="meta2">${E([s.grade, s.cls].filter(Boolean).join(' · '))}<br>${E(s.teacher)}</span></td>
-        ${F.full ? '' : `<td style="white-space:nowrap">${full(s) ? '<b>1~3쪽</b><br><span class="meta2">처음 받음</span>' : '3쪽만'}${F.fresh && L.board ? `<div style="margin-top:4px"><button type="button" class="lt-s" data-r="${full(s) ? 'top3' : 'tofull'}">${full(s) ? '3쪽만으로' : '1~3쪽으로'}</button></div>` : ''}</td>`}
-        ${!A ? '' : !full(s) ? '<td></td>' : `<td><div style="display:flex;gap:8px;align-items:center">${p ? `<img class="lt-ph" src="${p.url}" alt="" loading="lazy">` : '<span class="lt-ph lt-no">없음</span>'}<div style="display:flex;flex-direction:column;gap:4px">${ab ? '<button type="button" class="lt-s" data-r="back">사진 있음</button>' : auto ? '<button type="button" class="lt-s" data-r="absent">사진 없음</button><button type="button" class="lt-s" data-r="out">이 사진 빼기</button>' : ''}<button type="button" class="lt-s" data-r="pin">${p ? '다른 사진' : '사진 고르기'}</button></div></div></td>`}
-        ${F.note ? `<td><input class="sms-in" data-n="n1" maxlength="60" value="${E(s.n1)}" placeholder="첫 줄" aria-label="${E(s.name)} 한 줄 평가 첫 줄"><input class="sms-in" data-n="n2" maxlength="60" value="${E(s.n2)}" placeholder="둘째 줄 (없어도 돼요)" aria-label="${E(s.name)} 한 줄 평가 둘째 줄"><span class="meta2" data-ns="${E(s.id)}">${s.unsaved ? '저장 중…' : ''}</span></td>` : ''}
-        <td class="num" style="white-space:nowrap">지각 ${s.late}회<br>취침 ${s.sleep}회<br>교육 ${s.total}점</td>${!A ? '' : !full(s) ? '<td></td>' : `<td>${L.scans.has(s.id) ? '<b style="color:var(--ok)">있음</b> <button type="button" class="lt-s" data-r="unscan">빼기</button>' : '<span class="meta2">없음</span>'}</td>`}<td>${pubCell(s)}</td><td><button type="button" class="lt-s" data-r="view">미리보기</button></td></tr>`; }).join('') || '<tr><td colspan="8">해당하는 학생이 없어요.</td></tr>'}</tbody></table></div>`;
+      return `<tr data-id="${E(s.id)}"><td class="num"><b>${E(s.seat)}</b></td><td><b>${E(s.name)}</b>${s.pre ? ' <span class="meta2" style="border:1px solid var(--line);border-radius:6px;padding:1px 6px;white-space:nowrap">입학예정</span>' : ''}<br><span class="meta2">${E([s.grade, s.cls].filter(Boolean).join(' · '))}<br>${E(s.teacher)}</span></td>
+        ${F.full ? '' : `<td style="white-space:nowrap">${full(s) ? '<b>1~3쪽</b><br><span class="meta2">처음 받음</span>' : '3쪽만'}${F.fresh && L.board && !s.pre ? `<div style="margin-top:4px"><button type="button" class="lt-s" data-r="${full(s) ? 'top3' : 'tofull'}">${full(s) ? '3쪽만으로' : '1~3쪽으로'}</button></div>` : ''}</td>`}
+        ${!A ? '' : !full(s) || s.pre ? '<td></td>' : `<td><div style="display:flex;gap:8px;align-items:center">${p ? `<img class="lt-ph" src="${p.url}" alt="" loading="lazy">` : '<span class="lt-ph lt-no">없음</span>'}<div style="display:flex;flex-direction:column;gap:4px">${ab ? '<button type="button" class="lt-s" data-r="back">사진 있음</button>' : auto ? '<button type="button" class="lt-s" data-r="absent">사진 없음</button><button type="button" class="lt-s" data-r="out">이 사진 빼기</button>' : ''}<button type="button" class="lt-s" data-r="pin">${p ? '다른 사진' : '사진 고르기'}</button></div></div></td>`}
+        ${!F.note ? '' : s.pre ? '<td></td>' : `<td><input class="sms-in" data-n="n1" maxlength="60" value="${E(s.n1)}" placeholder="첫 줄" aria-label="${E(s.name)} 한 줄 평가 첫 줄"><input class="sms-in" data-n="n2" maxlength="60" value="${E(s.n2)}" placeholder="둘째 줄 (없어도 돼요)" aria-label="${E(s.name)} 한 줄 평가 둘째 줄"><span class="meta2" data-ns="${E(s.id)}">${s.unsaved ? '저장 중…' : ''}</span></td>`}
+        <td class="num" style="white-space:nowrap">${s.pre ? '' : `지각 ${s.late}회<br>취침 ${s.sleep}회<br>교육 ${s.total}점`}</td>${!A ? '' : !full(s) ? '<td></td>' : `<td>${L.scans.has(s.id) ? '<b style="color:var(--ok)">있음</b> <button type="button" class="lt-s" data-r="unscan">빼기</button>' : '<span class="meta2">없음</span>'}</td>`}<td>${pubCell(s)}</td><td><button type="button" class="lt-s" data-r="view">미리보기</button></td></tr>`; }).join('') || '<tr><td colspan="8">해당하는 학생이 없어요.</td></tr>'}</tbody></table></div>`;
     if (L.draft) { $q('#ltLabel').value = L.draft[0]; $q('#ltPlan').value = L.draft[1]; }
     if (!L.dirty) L.draft = null;
     if (L.busy) busy(L.busy);
@@ -573,7 +578,7 @@ window.RLLetter = (function () {
       if (d.a === 'prev') return go(-7); if (d.a === 'next') return go(7);
       if (d.a === 'reload') { if (!okLeave()) return; try { await flushNotes(); } catch (e) { return fail(e); } dropDraft(); return load(true); }
       if (d.a === 'week') return saveWeek(); if (d.a === 'avg') { if (!L.avgBusy) calcAvg(L.seq); return; }
-      if (d.a === 'allp3') { const ids = D.list.filter(x => (!x.grade || L.grades.has(x.grade)) && full(x)).map(x => x.id); return confirm(`${D.floor}층에서 처음 받는 학생 ${ids.length}명을 이미 받은 것으로 하고 3쪽만 보낼까요?`) && act('바꾸는 중…', () => rpc('work_letter_full', { p_mon: D.mon, p_ids: ids, p_on: false })); }
+      if (d.a === 'allp3') { const ids = D.list.filter(x => !x.pre && (!x.grade || L.grades.has(x.grade)) && full(x)).map(x => x.id); return confirm(`${D.floor}층에서 처음 받는 학생 ${ids.length}명을 이미 받은 것으로 하고 3쪽만 보낼까요?`) && act('바꾸는 중…', () => rpc('work_letter_full', { p_mon: D.mon, p_ids: ids, p_on: false })); }
       if (d.a === 'photozip') return exportPhotos(); if (['p2', 'zip', 'one'].includes(d.a)) return exportAs(d.a);
       if (d.a === 'up') return upload(); if (d.a === 'size') return measure(); if (d.a === 'pub') return publish(); if (d.a === 'links') return links('all'); if (d.a === 'newlinks') return links('new'); if (d.a === 'unseen') return links('unseen');
       if (d.a === 'unpub') return confirm('이번 주 통신문을 모두 내릴까요? 학부모가 바로 볼 수 없게 돼요. 이미 저장한 파일은 되돌릴 수 없어요.') && act('내리는 중…', () => rpc('work_letter_state', { p_mon: D.mon, p_ids: null, p_to: 'up' }));
