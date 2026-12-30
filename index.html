@@ -556,7 +556,7 @@ table.pl-t tr{cursor:pointer} table.pl-t tr:hover td{background:#FAFBFC} table.p
 
 /* 홈 */
 #viewHome{gap:14px}
-.hm-greet{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap} .hm-greet h1{margin:0;font-size:22px} .hm-greet span{color:var(--sub)}
+.hm-greet{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap} .hm-greet h1{margin:0;font-size:22px} .hm-greet span{color:var(--sub)} .hm-greet .hm-re{margin-left:auto;display:flex;align-items:center;gap:8px}
 .hm-sec{font-size:13px;font-weight:800;color:var(--sub);margin:6px 2px -4px}
 .hm-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .hm-g2{display:grid;grid-template-columns:1.3fr 1fr;gap:12px}
@@ -1217,12 +1217,44 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const LETTER_SUPER_ONLY = true;                             // 가정통신문: 최고 관리자에게만 (모두에게 열 때 false + work_step65.sql 의 work_letter_assert_)
   const SCORE_SUPER_ONLY = true;                              // 단어 · 아이젠: 최고 관리자에게만 (열 때 false + work_step71.sql 의 work_score_assert_). false 면 선생님 관리에 탭 체크와 직책 [조교]가 나타남
   //  조교처럼 점수 탭만 켜진 사람: 홈도 숨기고 바로 점수 화면으로
-  const scoreOnly = () => { const off = !SCORE_SUPER_ONLY && !S.isAdmin && S.perm?.tabs_off || []; return !!off.length && !off.includes('score') && [...$('subNav').querySelectorAll('[data-g]')].map(tabKey).every(k => ['home', 'score', 'letter', 'staff'].includes(k) || off.includes(k)); };
-  function tabAllowed(t) { if (t === 'score' && SCORE_SUPER_ONLY) return !!S.isSuper; if (t === 'home') return !scoreOnly(); if (t === 'letter' && LETTER_SUPER_ONLY) return !!S.isSuper; return t === 'staff' ? !!S.isAdmin : (S.isAdmin || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
+  const scoreOnly = () => { const off = !SCORE_SUPER_ONLY && !permFull() && S.perm?.tabs_off || []; return !!off.length && !off.includes('score') && [...$('subNav').querySelectorAll('[data-g]')].map(tabKey).every(k => ['home', 'score', 'letter', 'staff'].includes(k) || off.includes(k)); };
+  //  관리자도 최고 관리자가 일부 권한을 뺄 수 있어요 (75단계, S.perm.limited). permFull = 모든 기능을 쓰는 관리자
+  const permFull = () => S.isAdmin && !S.perm?.limited;
+  function tabAllowed(t) { if (t === 'score' && SCORE_SUPER_ONLY) return !!S.isSuper; if (t === 'home') return !scoreOnly(); if (t === 'letter' && LETTER_SUPER_ONLY) return !!S.isSuper; return t === 'staff' ? !!S.isAdmin : (permFull() || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
   async function loadPerm() {
-    try { const { data, error } = await db.rpc('work_my_perm'); if (error) throw error; S.perm = data || null; }
+    try { const { data, error } = await db.rpc('work_my_perm'); if (error) throw error; putPerm(data || null); }
     catch (e) { S.perm = null; }
+    S.permAt = Date.now();
     applyPerm();
+  }
+  // 서버가 알려 준 지금 권한. 관리자 · 최고 관리자 표시도 로그인할 때 것이 아니라 지금 것으로
+  function putPerm(p) {
+    S.perm = p; if (!p) return;
+    if ('admin' in p) S.isAdmin = p.admin === true;
+    S.isSuper = S.isAdmin && ('super' in p ? p.super === true : S.isSuper);
+    if (!S.isAdmin && S.grpLast && S.grpLast.mng === 'staff') S.grpLast.mng = 'sch';
+  }
+  // 켜 둔 화면도 10분 안에 바뀐 권한으로 (로그아웃 · 새로고침 없이). 바뀐 것이 없으면 화면을 건드리지 않아요
+  const PERM_GAP = 9.5 * 60e3;
+  async function checkPerm() {
+    if (!S.data || S.permBusy || $('app').classList.contains('hidden') || Date.now() - (S.permAt || 0) < PERM_GAP) return;
+    S.permBusy = true; S.permAt = Date.now();
+    try {
+      const { data, error } = await db.rpc('work_my_perm'); if (error) throw error;
+      const sig = () => JSON.stringify([S.isAdmin, S.isSuper, S.perm && Object.entries(S.perm).sort()]);
+      if (!data) return;
+      const was = sig(), had = !!S.perm; putPerm(data); if (sig() === was) return;
+      const tab = S.tab;
+      S.hm.at = S.dy.at = S.du.at = 0; if (!tabAllowed('abs')) { S.sms = null; $('smsBody').innerHTML = ''; }
+      S.st.list = null; S.lf.list = null; $('stBody').innerHTML = ''; $('lfBody').innerHTML = '';      // 권한이 빠졌을 때 앞에서 받은 명단이 남지 않게
+      applyPerm();
+      if (S.tab !== tab) { const d = $('smsDlg'); if (!d.classList.contains('hidden')) stClose(); }                    // 막힌 탭에서 열어 둔 창도 닫음
+      else if (tab === 'left') loadLeft(true); else if (tab === 'staff') loadStaff(true); else if (tab === 'home') loadHome(true);
+      if (had) toast('권한이 바뀌어서 메뉴를 다시 맞췄어요.', { ms: 6000 });
+    } catch (e) {
+      S.permAt = Date.now() - PERM_GAP + 60e3;            // 못 받았으면 1분 뒤 다시
+      if (e?.code === '42501') load();                    // 사용 중지된 계정 → 로그인 화면으로 (load 가 처리)
+    } finally { S.permBusy = false; }
   }
   function applyPerm() {
     // 쓸 수 있는 탭이 하나도 없는 묶음 메뉴는 숨김
@@ -1230,7 +1262,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       const any = [...$('subNav').querySelectorAll(`[data-g="${g.dataset.g}"]`)].some(b => tabAllowed(tabKey(b)));
       g.classList.toggle('hidden', !any);
     });
-    $('impUpPanel').classList.toggle('hidden', !(S.isAdmin || !S.perm || S.perm.lecture !== false));   // 단과 엑셀 올리기 권한
+    $('impUpPanel').classList.toggle('hidden', !(permFull() || !S.perm || S.perm.lecture !== false));   // 단과 엑셀 올리기 권한
     if (!S.data) return;                                        // 첫 화면은 불러온 뒤에 맞춤
     if (!tabAllowed(S.tab)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b) b.click(); }
     else setTab(S.tab);
@@ -2537,7 +2569,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const okPhone = (v) => String(v || '').replace(/\D/g, '').length >= 8 ? String(v).trim() : '';
   const exTook = (r, i) => (r.took || '')[i] === '1';
   // 모의고사 세부 권한 (선생님 관리에서 정함 · 화면에서만): 볼 학생 · 응시 체크 · 시험 관리
-  const exPerm = () => { const p = S.perm || {}; return { scope: S.isAdmin ? 'all' : (p.exam_scope || 'all'), check: S.isAdmin || p.exam_check !== false, admin: S.isAdmin || p.exam_admin !== false }; };
+  const exPerm = () => { const p = S.perm || {}; return { scope: permFull() ? 'all' : (p.exam_scope || 'all'), check: permFull() || p.exam_check !== false, admin: permFull() || p.exam_admin !== false }; };
   function exScoped(data) {
     const sc = exPerm().scope; if (!data || sc === 'all') return data;
     const isExt = (r) => !!r.ext || /^EXT-/.test(String(r.id || r.student_id || ''));     // 외부생 학번 = EXT-수험번호
@@ -3307,47 +3339,58 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     try {
       const { data, error } = await db.rpc('work_left_list', { p_floor: L.scope === 'all' ? null : S.floor, p_q: '' }); if (error) throw error;
       if (L.key !== key) return; L.list = (data || []).filter(x => S.isSuper || !String(x.seat || '').startsWith(SAMPLE_FLOOR + '-')); L.err = '';
+      // 마지막 상태가 입학예정이고 한 번도 온 적 없는 학생 = 입학 취소 (75단계 SQL 전이면 예전처럼 퇴원)
+      const pre = L.list.filter(x => x.status === '입학예정');
+      if (pre.length) {
+        const c = await db.rpc('work_left_came', { p_ids: pre.map(x => x.id) }).then(r => r, () => ({ error: true }));
+        if (L.key !== key) return;
+        if (!c.error) { const came = new Set(c.data || []); pre.forEach(x => { x.cancel = !came.has(x.id); }); }
+      }
     } catch (e) { L.err = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.'); }
     if (S.tab === 'left') renderLeft();
   }
+  const lfSt = (x) => x.cancel ? '입학 취소' : (x.status || '');
   function renderLeft() {
     const L = S.lf;
     $('lfScope').innerHTML = [['floor', `${S.floor}층`], ['all', '전체 층']].map(([k, l]) => `<button type="button" data-lfs="${k}" class="${L.scope === k ? 'on' : ''}">${l}</button>`).join('');
     if (!L.list) { $('lfBody').innerHTML = `<div class="empty-note" ${L.err ? 'style="color:var(--late)"' : ''}>${esc(L.err || '불러오는 중…')}</div>`; $('lfNote').textContent = ''; return; }
     const q = L.q.trim().toLowerCase();
-    const list = L.list.filter(x => !q || [x.name, x.id, x.seat, x.teacher, x.class].join(' ').toLowerCase().includes(q));
-    $('lfNote').textContent = `퇴원생 ${L.list.length}명${q ? ` · 검색 ${list.length}명` : ''} · 명렬에서 빠진 날 기준, 최근 순 · 이 기능을 켠 날부터 쌓여요`;
+    const list = L.list.filter(x => !q || [x.name, x.id, x.seat, x.teacher, x.class, x.cancel ? '입학 취소' : ''].join(' ').toLowerCase().includes(q));
+    const nc = L.list.filter(x => x.cancel).length;
+    $('lfNote').textContent = `퇴원생 ${L.list.length - nc}명${nc ? ` · 입학 취소 ${nc}명` : ''}${q ? ` · 검색 ${list.length}명` : ''} · 명렬에서 빠진 날 기준, 최근 순 · 이 기능을 켠 날부터 쌓여요`;
     if (!list.length) { $('lfBody').innerHTML = `<div class="empty-note">${L.list.length ? '검색에 맞는 학생이 없어요.' : '아직 퇴원생 기록이 없어요. 앞으로 명렬에서 빠지는 학생이 여기에 모여요.'}</div>`; return; }
     $('lfBody').innerHTML = S.wide
       ? `<div class="tbox"><table class="sheet lf-t"><thead><tr><th>이름</th><th>학번</th><th>마지막 좌석</th><th>담임</th><th>반</th><th>마지막 상태</th><th>명렬에서 빠진 날</th><th>학부모 연락처</th></tr></thead><tbody>${list.map(x => `
           <tr data-lf="${esc(x.id)}"><td><button type="button" class="name-btn">${esc(x.name)}</button></td><td class="num">${esc(x.id)}</td><td class="num"><b>${esc(x.seat || '')}</b></td><td>${esc(x.teacher || '')}</td><td>${esc(x.class || '')}</td>
-          <td><span class="st out">${esc(x.status || '')}</span>${x.status_since && x.status_since !== x.left_at ? ` <small class="meta2">${esc(x.status_since.slice(5).replace('-', '/'))}~</small>` : ''}</td><td class="num">${esc(x.left_at)}</td><td class="num">${esc(x.parent_phone || '')}</td></tr>`).join('')}</tbody></table></div>`
+          <td><span class="st out">${esc(lfSt(x))}</span>${x.status_since && x.status_since !== x.left_at ? ` <small class="meta2">${esc(x.status_since.slice(5).replace('-', '/'))}~</small>` : ''}</td><td class="num">${esc(x.left_at)}</td><td class="num">${esc(x.parent_phone || '')}</td></tr>`).join('')}</tbody></table></div>`
       : `<div class="mlist">${list.map(x => `<div class="ex-card" data-lf="${esc(x.id)}"><div class="ex-h"><b class="num">${esc(x.seat || '')}</b> <button type="button" class="name-btn">${esc(x.name)}</button><span class="tch-b">${esc(x.teacher || '')}</span><span class="meta2" style="margin-left:auto">${esc(x.left_at)}</span></div>
-          <div class="meta2">${esc(x.id)}${x.class ? ' · ' + esc(x.class) : ''} · 마지막 상태 ${esc(x.status || '')}${x.parent_phone ? ' · ' + esc(x.parent_phone) : ''}</div></div>`).join('')}</div>`;
+          <div class="meta2">${esc(x.id)}${x.class ? ' · ' + esc(x.class) : ''} · ${x.cancel ? '입학 취소' : '마지막 상태 ' + esc(x.status || '')}${x.parent_phone ? ' · ' + esc(x.parent_phone) : ''}</div></div>`).join('')}</div>`;
   }
   async function openLeft(id) {
     const x = (S.lf.list || []).find(v => v.id === id); if (!x) return;
     const d = $('smsDlg');
     const shell = (inner) => `<div class="sheet-box" style="max-width:640px"><div class="grab"></div>
-      <div class="sh-head"><div><div class="t1">${esc(x.seat || '')} · ${esc(x.teacher || '')}${x.class ? ' · ' + esc(x.class) : ''} · ${esc(x.id)}</div><div class="t2">${esc(x.name)} <small style="font-size:13px;color:var(--late)">퇴원</small></div></div></div>
+      <div class="sh-head"><div><div class="t1">${esc(x.seat || '')} · ${esc(x.teacher || '')}${x.class ? ' · ' + esc(x.class) : ''} · ${esc(x.id)}</div><div class="t2">${esc(x.name)} <small style="font-size:13px;color:var(--late)">${x.cancel ? '입학 취소' : '퇴원'}</small></div></div></div>
       <div style="max-height:62vh;overflow:auto">${inner}</div>
       <div style="display:flex"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button></div></div>`;
     d.innerHTML = shell('<p class="sms-note">불러오는 중…</p>'); d.classList.remove('hidden');
     d.onclick = (ev) => { if (ev.target === d || ev.target.closest('[data-x]')) { d.classList.add('hidden'); d.innerHTML = ''; } };
     try {
-      const { data, error } = await db.rpc('work_left_detail', { p_student_id: id }); if (error) throw error;
+      const [res, pr] = await Promise.all([db.rpc('work_left_detail', { p_student_id: id }), db.rpc('work_left_pre', { p_student_id: id }).then(r => r, () => ({ error: true }))]);
+      const { data, error } = res; if (error) throw error;
       const att = data.att || [], cnt = { 1: 0, 2: 0, 3: 0 };
-      att.forEach(([, , c]) => [...String(c)].forEach(ch => { cnt[ch] = (cnt[ch] || 0) + 1; }));
+      const pre = new Set(pr.error ? [] : x.cancel ? att.map(a => a[0]) : pr.data || []), real = att.filter(a => !pre.has(a[0])), nPre = att.length - real.length;      // 입학예정이던 날은 일수 · 결석에서 뺌
+      real.forEach(([, , c]) => [...String(c)].forEach(ch => { cnt[ch] = (cnt[ch] || 0) + 1; }));
       const cell = (ch) => `<i class="lf-c c${ch}" title="${ch === '1' ? '출석' : ch === '2' ? '지각' : '결석'}"></i>`;
       const info = `<div class="lf-info">
         <div><span>처음 기록</span><b>${esc(x.first_seen)}</b></div><div><span>명렬에서 빠진 날</span><b>${esc(x.left_at)}</b></div>
         <div><span>마지막 상태</span><b>${esc(x.status || '')}${x.status_since ? ` (${esc(x.status_since)}~)` : ''}</b></div>
         <div><span>반</span><b>${esc(x.class || '-')}</b></div>
         <div><span>학부모 연락처</span><b>${esc(x.parent_phone || '-')}</b></div>
-        <div><span>출결 기록</span><b>${att.length}일 · 지각 ${cnt[2]}교시 · 결석 ${cnt[3]}교시</b></div>
+        <div><span>출결 기록</span><b>${real.length ? `${real.length}일 · 지각 ${cnt[2]}교시 · 결석 ${cnt[3]}교시` : '다닌 날 없음'}${nPre ? ` <small class="meta2">입학예정 ${nPre}일 제외</small>` : ''}</b></div>
         <div><span>이동 · 취침 기록</span><b>이동 ${data.move}건 · 취침 ${data.sleep}건</b></div></div>`;
       const attHtml = att.length ? `<div class="sh-cap" style="margin-top:12px">출결 (최근 순)</div>${att.slice(0, 60).map(([day, seat, c]) =>
-        `<div class="lf-day"><span class="num">${esc(dayLabel(day))}</span><span class="num meta2">${esc(seat || '')}</span><span class="lf-cs">${[...String(c)].map(cell).join('')}</span></div>`).join('')}${att.length > 60 ? `<p class="sms-note">그 이전 ${att.length - 60}일은 생략</p>` : ''}` : '<p class="sms-note">출결 기록이 없어요.</p>';
+        `<div class="lf-day"><span class="num">${esc(dayLabel(day))}</span><span class="num meta2">${esc(seat || '')}</span><span class="lf-cs">${pre.has(day) ? '<span class="meta2">입학예정</span>' : [...String(c)].map(cell).join('')}</span></div>`).join('')}${att.length > 60 ? `<p class="sms-note">그 이전 ${att.length - 60}일은 생략</p>` : ''}` : '<p class="sms-note">출결 기록이 없어요.</p>';
       const eduHtml = (data.edu || []).length ? `<div class="sh-cap" style="margin-top:12px">교육점수 기록</div>${data.edu.map(([day, t, r]) => `<div class="lf-day"><span class="num">${esc(day)}</span><span>${esc(r)}</span><span class="meta2">${esc(EDU_POINTS[String(r).trim()] ? EDU_POINTS[String(r).trim()] + '점' : '')}</span></div>`).join('')}` : '';
       d.innerHTML = shell(info + attHtml + eduHtml);
     } catch (e) { d.innerHTML = shell(`<p class="sms-note" style="color:var(--late)">${esc(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.'))}</p>`); }
@@ -4349,7 +4392,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (!tabAllowed('letter')) return;
     if (!letterP) {
       $('viewLetter').innerHTML = '<div class="empty-note">불러오는 중이에요…</div>';
-      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=5'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
+      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=6'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
       letterP.catch(() => { letterP = null; $('viewLetter').innerHTML = '<div class="empty-note">letter 폴더를 찾지 못했어요. GitHub에 letter 폴더가 올라갔는지 확인하고 새로고침해 주세요.</div>'; });
     }
     letterP.then(m => { if (S.tab === 'letter') m.open({ S, db, esc, toast, addDays, dayLabel, wkMonOf, cmpSeat, isNetErr, loadJSZip, loadXlsx, EDU_CUM, download: clDownload, floors: FLOORS.filter(f => f !== SAMPLE_FLOOR),
@@ -5278,6 +5321,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['보라색 점선 칸은 뭐예요?', '그 교시에 **스케줄**(단과 · 과외 · 병원 등)이 있다는 표시예요. 스케줄은 학생 이름을 누르거나 [스케줄 관리] 탭에서 넣어요.'],
         ['이름을 눌러서 단과도 넣을 수 있어요?', '네. 교시를 고르고 스케줄 이름에 **강사나 과목**을 두 글자 이상 적으면 단과 목록이 떠요. [넣기]를 누르면 요일 · 교시가 목록대로 들어가고 휴강 · 종강도 반영돼요. "매주 반복"은 체크하지 않아도 돼요. **개강 전이거나 다른 요일 수업이면** 그날 스케줄에는 안 보여요.'],
         ['병원 · 과외는 어떻게 넣어요?', '이름을 적고 [추가]를 눌러요. **그날 하루만** 들어가요. 매주 하려면 "매주 반복"을 체크해요. 같은 스케줄이 이미 있으면 그래도 넣을지 물어봐요. 여러 요일을 한 번에 넣을 때는 [스케줄 관리] 탭이 편해요.'],
+        ['명렬에서 바꾼 좌석이나 새 학생이 안 보여요.', '명단은 **20분마다** 새로 받아요. 바로 보려면 페이지를 새로고침하세요(F5). 시트에서 넘어오는 시간도 몇 분 걸려요.'],
         ['입학예정 학생도 결석으로 세나요?', '아니요. 표에는 보이지만 등원 · 결석 숫자에서는 빠져요.'],
         ['인터넷이 끊기면 어떻게 돼요?', '찍은 내용은 이 창에 잠시 두었다가 연결되면 저장해요. 위에 노란 띠가 있으면 **창을 닫지 마세요.**'],
         ['누가 출결을 바꿨는지 볼 수 있어요?', '이름을 누르고 맨 아래 [변경 기록]을 보세요. 지난 날짜 출결을 바꾼 것만 남아요. 관리자만 볼 수 있어요.', 'admin'],
@@ -5385,7 +5429,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['아침에 결석이 너무 많게 나와요.', '아직 **안 찍은 학생도 결석**으로 세기 때문이에요. 출결을 찍으면 줄어들어요.'],
         ['집중 관리 학생은 어떤 기준이에요?', '**교육점수 10점 이상**, **오늘 취침 3회 이상**, **이번 달 지각 5회 이상** 중 하나라도 해당하면 나와요. 8명까지 보이고 나머지는 "외 몇 명"으로 나와요.'],
         ['다른 층은 어떻게 봐요?', '맨 위 **층**을 바꾸면 돼요. 이 기기에서는 다음에도 그 층으로 열려요.'],
-        ['숫자가 바로 안 바뀌어요.', '출결은 20초, 나머지는 1분, 교육점수는 5분마다 새로 불러와요. **2분 동안 안 쓰면** 10분마다로 늦춰져요. 마우스를 움직이거나 화면을 누르면 바로 최신이 돼요. (교육점수는 그대로 5분마다) 날짜 아래에 **마지막 확인** 시각이 있어요.'],
+        ['숫자가 바로 안 바뀌어요.', '출결 숫자는 20초, 나머지 카드는 **5분마다** 새로 불러와요. 바로 보려면 오른쪽 위 [새로고침]을 누르세요. 옆에 몇 시 기준인지 나와요. 명렬에서 바뀐 내용(좌석 · 담임 · 새 학생)은 **최대 20분** 뒤에 보여요.'],
         ['다른 선생님 화면에 있는 카드가 저는 없어요.', '쓸 수 있는 탭이 선생님마다 달라서 그래요. 꺼져 있는 탭의 카드는 나오지 않아요.'],
         ['업무일지가 "명단에 없음"으로 나와요.', '업무일지 명단에 아직 안 들어가 있어요. 관리자에게 추가를 부탁해 주세요.'],
       ],
@@ -5670,6 +5714,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       ],
       faq: [
         ['퇴원생은 어떻게 등록해요?', '따로 등록하지 않아요. 시트에서 퇴원 처리해서 명렬에서 빠지면 **자동으로** 들어와요.'],
+        ['"입학 취소"는 뭐예요?', '입학예정이었다가 **한 번도 안 다니고** 명렬에서 빠진 학생이에요. 입학예정이던 날은 출결 일수와 결석에 세지 않아요.'],
         ['예전에 퇴원한 학생이 없어요.', '이 기능을 켠 날부터 쌓여요. 그 전에 퇴원한 학생은 나오지 않아요.'],
         ['다시 등록한 학생은요?', '시트 명렬에 다시 넣어 주세요. 여기서 되살리는 버튼은 없어요.'],
         ['여기서 내용을 고칠 수 있어요?', '아니요. 보기만 하는 화면이에요.'],
@@ -5694,7 +5739,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['임시 비밀번호 창을 닫았어요.', '다시 볼 수 없어요. 그 선생님을 누르고 **임시 비밀번호 다시 발급**을 해 주세요. 첫 로그인 때 새 비밀번호로 바꾸게 돼요.'],
         ['직책을 바꾸면 권한도 바뀌어요?', '직책은 이름표예요. [일반 담임] 같은 버튼을 누르면 아래 권한 체크도 맞춰지지만, **저장해야** 적용돼요. 직접 적은 직책은 표시만 바뀌어요.'],
         ['부원장은 관리자예요?', '아니요. 직책만으로는 관리자가 되지 않아요. 필요하면 **관리자 지정**을 따로 해 주세요.'],
-        ['권한을 바꿨는데 그 선생님 화면이 그대로예요.', '그 선생님이 **화면을 새로 열어야** 적용돼요.'],
+        ['권한을 바꿨는데 그 선생님 화면이 그대로예요.', '켜 둔 화면에는 **10분 안에** 저절로 적용돼요. 바로 보려면 그 선생님이 새로고침(F5)하면 돼요.'],
+        ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 선생님 관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.'],
         ['탭을 끄면 어떻게 돼요?', '그 선생님 메뉴와 이 설명 목록에서 사라져요. 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요.'],
         ['사용 중지와 삭제는 뭐가 달라요?', '**사용 중지**는 언제든 풀 수 있어요. **삭제**는 중지한 계정만 할 수 있고 되돌릴 수 없어요.'],
         ['관리자를 해제할 수 없어요.', '마지막 남은 관리자는 해제하거나 중지할 수 없어요. 최고 관리자 계정은 본인만 고칠 수 있어요.'],
@@ -5785,8 +5831,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     },
   };
   const HP = { open: false, key: '', tour: null };
-  const hpCan = (k) => S.isAdmin || !!(S.perm && S.perm[k]);
-  const HP_OK = { admin: () => S.isAdmin, exam: () => exPerm().admin, examCheck: () => exPerm().check, lecture: () => S.isAdmin || !S.perm || S.perm.lecture !== false,
+  const hpCan = (k) => permFull() || !!(S.perm && S.perm[k]);
+  const HP_OK = { admin: () => S.isAdmin, exam: () => exPerm().admin, examCheck: () => exPerm().check, lecture: () => permFull() || !S.perm || S.perm.lecture !== false,
     notice: () => hpCan('notice'), duty: () => hpCan('duty'), plan: () => hpCan('plan'), noduty: () => !hpCan('duty'), noplan: () => !hpCan('plan') };
   const hpOk = (k) => !k || HP_OK[k]();
   const hpTxt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]/g, '<span class="hp-k">$1</span>');
@@ -5879,14 +5925,16 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
 
   // ---------- 홈 (첫 화면: 오늘 할 것 + 고른 층 상황) ----------
   //  새로 만든 서버 함수는 없어요. 다른 탭이 쓰는 함수를 그대로 불러서 요약만 해요.
-  //  카드마다 그 탭 권한이 꺼져 있으면 카드를 숨기고, 그 데이터도 불러오지 않아요.  1분마다 새로 (출결 숫자는 20초마다)
+  //  카드마다 그 탭 권한이 꺼져 있으면 카드를 숨기고, 그 데이터도 불러오지 않아요.
+  //  5분마다 새로 (출결 숫자는 20초마다). 바로 보려면 [새로고침]. 다른 탭에 갔다가 메뉴로 돌아오면 1분이 지났을 때 새로
+  const HM_GAP = 5 * 60e3;
   S.hm = { key: '', at: 0, busy: false };
   const hmCap = (t) => t[0].toUpperCase() + t.slice(1);
   async function loadHome(force) {
     const H = S.hm, key = S.day + '|' + S.floor;
     if (!S.day) return;
     if (!force && H.key === key && Date.now() - H.at < 60e3) return renderHome();
-    if (H.key !== key) { Object.assign(H, { sms: null, sleep: null, edu: null, eduAt: 0, exam: null, dy: null, dyY: null, plan: null, err: {} }); }
+    if (H.key !== key) { Object.assign(H, { sms: null, sleep: null, edu: null, eduAt: 0, got: 0, exam: null, dy: null, dyY: null, plan: null, err: {} }); }
     H.key = key; H.at = Date.now(); H.err = H.err || {};
     const day = S.day, floor = S.floor, ok = (t) => tabAllowed(t);
     const call = async (name, fn, args) => { try { const { data, error } = await db.rpc(fn, args); if (error) throw error; if (H.key === key) { H[name] = data || (name === 'sleep' ? {} : data); delete H.err[name]; } } catch (e) { if (H.key === key) H.err[name] = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : '불러오지 못했어요.'; } };
@@ -5894,7 +5942,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (ok('abs')) jobs.push(call('sms', 'work_sms_data', { p_day: day, p_floor: floor }));
     if (ok('sleep') || ok('edu')) jobs.push(call('sleep', 'work_sleep_day', { p_day: day, p_floor: floor }));
     // 교육점수는 계산이 무거워서 홈에서는 5분마다만 (처음 · 날짜/층 바꿀 때는 바로)
-    if (ok('edu') && (!H.edu || Date.now() - (H.eduAt || 0) > 5 * 60e3)) { H.eduMonth = edMonthOf(day); H.eduAt = Date.now(); jobs.push(call('edu', 'work_edu_month', { p_month: H.eduMonth, p_floor: floor, p_cum: EDU_CUM })); }
+    if (ok('edu') && (!H.edu || Date.now() - (H.eduAt || 0) > HM_GAP - 10e3)) { H.eduMonth = edMonthOf(day); H.eduAt = Date.now(); jobs.push(call('edu', 'work_edu_month', { p_month: H.eduMonth, p_floor: floor, p_cum: EDU_CUM })); }
     if (ok('diary') || ok('duty')) { jobs.push(call('dy', 'work_diary_board', { p_day: day })); jobs.push(call('dyY', 'work_diary_board', { p_day: addDays(day, -1) })); }
     if (ok('plan')) jobs.push(call('plan', 'work_plan_month', { p_month: monthOf(day) }));
     if (ok('exam')) jobs.push((async () => {
@@ -5907,10 +5955,17 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         if (H.key === key) { H.exam = { ex, room, scope, data: exScoped(data) }; delete H.err.exam; }
       } catch (e) { if (H.key === key) H.err.exam = '불러오지 못했어요.'; }
     })());
+    const run = H.busy = {};
     renderHome();
     await Promise.all(jobs);
-    if (H.key === key && S.tab === 'home') renderHome();
+    if (H.busy === run) H.busy = false;
+    if (H.key !== key) return;
+    H.got = Date.now();
+    if (Object.keys(H.err).length) H.at = Math.min(H.at, Date.now() - HM_GAP + 60e3);      // 못 받은 카드가 있으면 1분 뒤 다시
+    if (S.tab === 'home') renderHome();
   }
+  // 홈 [새로고침]: 출결 · 이동 · 설문 · 카드 모두 지금 바로
+  function homeNow() { if (S.hm.busy) return; S.hm.eduAt = 0; S.extrasAt = 0; poll(); loadHome(true); }
   const hmGo = (t, extra) => `data-hgo="${t}"${extra ? ` data-hx="${extra}"` : ''}`;
   const hmLink = (t, label) => tabAllowed(t) ? `<button type="button" class="hm-go" ${hmGo(t)}>${label} ›</button>` : '';
   const hmWait = (name) => `<div class="hm-s" ${S.hm.err[name] ? 'style="color:var(--late)"' : ''}>${esc(S.hm.err[name] || '불러오는 중…')}</div>`;
@@ -5921,6 +5976,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     try { S.ed.data = H.edu; S.ed.month = H.eduMonth; return edCompute(); } catch (e) { return null; } finally { S.ed.data = keepD; S.ed.month = keepM; }
   }
   const hmSleepN = (id) => { const v = (S.hm.sleep || {})[id] || {}; return Object.values(v).reduce((a, x) => a + (x?.[0] || 0) + (x?.[1] || 0), 0); };
+  const hmClock = (at) => { if (!at) return ''; const d = new Date(at + S.skew + 9 * 3600e3); return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, '0')} 기준`; };
   function renderHome() {
     const H = S.hm, box = $('hmBody'); if (!box || !S.data) return;
     if (H.key !== S.day + '|' + S.floor) { loadHome(); return; }
@@ -5928,7 +5984,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const pLabel = P < 0 ? '아직 시작 전' : isToday() ? `지금 ${PT[P][0]}교시 (${PT[P][1]}~${PT[P][2]})` : S.day < S.today ? '하루 마감 기준' : '';
     const nm = ($('whoName').textContent || '').replace(/ 선생님$/, '');
     const out = [];
-    out.push(`<div class="hm-greet"><h1>${esc(nm)} 선생님, 안녕하세요</h1>${S.job ? `<span class="tch-b" style="margin:0;color:#3730A3">${esc(S.job)}</span>` : ''}<span>${esc(dayLabel(S.day))} · ${esc(pLabel)} · ${F}층${isToday() ? '' : ' · <b style="color:var(--late)">오늘이 아닌 날을 보는 중</b>'}</span></div>`);
+    out.push(`<div class="hm-greet"><h1>${esc(nm)} 선생님, 안녕하세요</h1>${S.job ? `<span class="tch-b" style="margin:0;color:#3730A3">${esc(S.job)}</span>` : ''}<span>${esc(dayLabel(S.day))} · ${esc(pLabel)} · ${F}층${isToday() ? '' : ' · <b style="color:var(--late)">오늘이 아닌 날을 보는 중</b>'}</span>
+      <span class="hm-re"><small class="num" title="출결 숫자는 20초마다, 나머지 카드는 5분마다 새로 불러와요">${hmClock(H.got)}</small><button type="button" class="btn-line pl-sm" data-hmre ${H.busy ? 'disabled' : ''}>${H.busy ? '불러오는 중…' : '새로고침'}</button></span></div>`);
 
     // ── 오늘 할 것 ──
     const todo = [];
@@ -6044,6 +6101,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }
   // 카드 · 버튼을 누르면 그 탭으로
   $('hmBody').addEventListener('click', (e) => {
+    if (e.target.closest('[data-hmre]')) return homeNow();
     const b = e.target.closest('[data-hgo]'); if (!b) return;
     const t = b.dataset.hgo, x = b.dataset.hx || '';
     if (t === 'edu' && x === 'top') S.ed.view = 'top';
@@ -6086,8 +6144,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const stJob = (x) => (S.st.job && S.st.job[x.id]) || '';
   const stJobTag = (x) => stJob(x) ? ` <span class="tch-b" style="margin:0 0 0 4px">${esc(stJob(x))}</span>` : '';
   function stBadges(x) {
-    const p = !x.admin && S.st.perm && S.st.perm[x.id];
-    return `${x.admin ? `<span class="tch-b" style="margin:0 4px 0 0">${x.super ? '최고 관리자' : '관리자'}</span>` : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && p.lecture === false ? '<span class="tch-b ext" style="margin:0 4px 0 0">단과 엑셀 끔</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
+    const lim = !!(x.admin && !x.super && S.st.perm && S.st.perm[x.id]?.admin_limit), p = (!x.admin || lim) && S.st.perm && S.st.perm[x.id];
+    return `${x.admin ? `<span class="tch-b" style="margin:0 4px 0 0">${x.super ? '최고 관리자' : '관리자'}</span>` : ''}${lim ? '<span class="tch-b ext" style="margin:0 4px 0 0">일부 권한 뺌</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && !lim && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && p.lecture === false ? '<span class="tch-b ext" style="margin:0 4px 0 0">단과 엑셀 끔</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
   }
   function renderStaff() {
     const T = S.st;
@@ -6209,7 +6267,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <button type="button" class="btn-line" data-a="admin">${x.admin ? '관리자 해제' : '관리자로 지정'}</button>`}
         ${mine ? '' : `<button type="button" class="btn-line" data-a="${x.disabled ? 'enable' : 'disable'}" style="${x.disabled ? '' : 'color:var(--late)'}">${x.disabled ? '사용 중지 해제' : '사용 중지'}</button>`}
         ${!mine && x.disabled ? '<button type="button" class="btn-line" data-a="delete" style="color:var(--late);border-color:#FCA5A5">계정 삭제</button>' : ''}</div>
-        <p class="sms-note" style="margin:0">사용 중지하면 그 계정은 로그인이 막혀요(이미 열린 화면은 최대 1시간 안에 막힘). 기록은 그대로 남고, 언제든 해제할 수 있어요.${mine ? '' : ' <b>삭제</b>는 사용 중지한 계정에만 나오고, 되돌릴 수 없어요. 예전 기록에 남은 이름은 지워지지 않아요.'}</p></div>
+        <p class="sms-note" style="margin:0">사용 중지하면 그 계정은 로그인이 막혀요(이미 열린 화면도 서버에서 바로 막히고, 10분 안에 로그인 화면으로 돌아가요). 기록은 그대로 남고, 언제든 해제할 수 있어요.${mine ? '' : ' <b>삭제</b>는 사용 중지한 계정에만 나오고, 되돌릴 수 없어요. 예전 기록에 남은 이름은 지워지지 않아요.'}</p></div>
       ${jobSection(x)}
       ${permSection(x)}
       <div style="display:flex"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button></div>`, 560);
@@ -6223,7 +6281,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       const b = ev.target.closest('[data-a]'); if (!b || b.disabled) return;
       const a = b.dataset.a, nm = x.name || x.id;
       const ask = { reset: `${nm} 선생님의 비밀번호를 새 임시 비밀번호로 바꿀까요? 지금 비밀번호는 더 이상 안 돼요.`,
-        admin: x.admin ? `${nm} 선생님을 관리자에서 해제할까요?` : `${nm} 선생님을 관리자로 지정할까요? 선생님 계정을 만들고 막을 수 있게 돼요.`,
+        admin: x.admin ? `${nm} 선생님을 관리자에서 해제할까요?\n해제하면 바로 막히고, 그 선생님에게 저장된 기능 권한 체크대로 쓰게 돼요. 해제한 뒤 권한을 한 번 확인해 주세요.` : `${nm} 선생님을 관리자로 지정할까요? 선생님 계정을 만들고 막을 수 있게 돼요.`,
         disable: `${nm} 선생님 계정을 사용 중지할까요?`, enable: `${nm} 선생님 계정을 다시 쓸 수 있게 할까요?` }[a];
       if (ask && !confirm(ask)) return;
       if (a === 'delete') {
@@ -6241,7 +6299,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
           const r = await staffCall('reset', { id }); showStaffPw([{ id, name: x.name, ok: true, pw: r.pw }], '임시 비밀번호 다시 발급');
         } else {
           await staffCall(a === 'admin' ? 'admin' : a, a === 'admin' ? { id, on: !x.admin } : { id });
-          toast({ admin: x.admin ? '관리자에서 해제했어요.' : '관리자로 지정했어요. 그 선생님은 다시 로그인하면 메뉴가 보여요.', disable: '사용 중지했어요.', enable: '다시 쓸 수 있게 했어요.', delete: '계정을 삭제했어요.' }[a]); stClose();
+          toast({ admin: x.admin ? '관리자에서 해제했어요.' : '관리자로 지정했어요. 그 선생님은 다시 로그인하면 메뉴가 보여요.' + (S.isSuper ? ' 권한을 빼려면 이름을 다시 눌러 주세요.' : ''), disable: '사용 중지했어요.', enable: '다시 쓸 수 있게 했어요.', delete: '계정을 삭제했어요.' }[a]); stClose();
         }
         loadStaff(true);
       } catch (e) { b.disabled = false; stErr(e); }
@@ -6264,11 +6322,11 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const JOBS = [['', '일반 담임', 'basic'], ['파트장', '파트장', 'lead'], ['부원장', '부원장', 'vice'], ...(SCORE_SUPER_ONLY ? [] : [['조교', '조교', 'ta']])];
   function jobSection(x) {
     if (!S.st.job) return '<div class="sh-sec"><div class="h">직책</div><p class="sms-note" style="margin:0;color:var(--late)">직책 SQL(work_step60)을 먼저 실행해 주세요.</p></div>';
-    const j = stJob(x), canPerm = !x.admin && S.st.perm;
+    const j = stJob(x), canPerm = permForm(x);
     return `<div class="sh-sec"><div class="h">직책 (이름 옆에 나와요)</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${JOBS.map(([v, l]) => `<button type="button" class="${v === j ? 'btn-dark' : 'btn-line'} pl-sm" data-job="${esc(v)}" aria-pressed="${v === j}">${l}</button>`).join('')}
         <input class="sms-in" id="stJob" maxlength="10" value="${esc(j)}" placeholder="직접 입력 (빈칸 = 표시 없음)" aria-label="직책 직접 입력" style="flex:1;min-width:150px;height:36px"></div>
-      <p class="sms-note" id="stJobNote" style="margin:0">${canPerm ? '버튼을 누르면 아래 권한 체크도 그 직책에 맞게 바뀌어요. 직접 입력은 표시만 바뀌어요. 맨 아래 <b>[직책 · 권한 저장]</b>을 눌러야 적용돼요.' : '관리자는 이미 모든 권한이 있어서 직책은 표시만 해요.'}</p>
+      <p class="sms-note" id="stJobNote" style="margin:0">${canPerm && x.admin ? '관리자는 직책을 바꿔도 아래 권한 체크가 그대로예요. 맨 아래 <b>[직책 · 권한 저장]</b>을 눌러야 적용돼요.' : canPerm ? '버튼을 누르면 아래 권한 체크도 그 직책에 맞게 바뀌어요. 직접 입력은 표시만 바뀌어요. 맨 아래 <b>[직책 · 권한 저장]</b>을 눌러야 적용돼요.' : '관리자의 직책은 표시만 해요. 권한은 바뀌지 않아요.'}</p>
       ${canPerm ? '' : '<div style="display:flex"><button type="button" class="btn-dark" data-jsave style="margin-left:auto">직책 저장</button></div>'}</div>`;
   }
   function jobMark() {
@@ -6278,7 +6336,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   document.addEventListener('input', (ev) => { if (ev.target.id === 'stJob') jobMark(); });
   function jobPick(x, v) {
     $('stJob').value = v; jobMark();
-    if (!document.querySelector('#smsDlg [data-psave]')) return;
+    if (x.admin || !document.querySelector('#smsDlg [data-psave]')) return;      // 관리자는 이름표만
     const J = JOBS.find(a => a[0] === v); permPreset(J[2]);
     $('stJobNote').innerHTML = `아래 권한 체크를 <b>${esc(J[1])}</b> 기준으로 맞췄어요. 확인하고 맨 아래 <b>[직책 · 권한 저장]</b>을 눌러 주세요.`;
   }
@@ -6296,10 +6354,18 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     catch (e) { stErr(e); }
     finally { b.disabled = false; }
   }
+  // 권한 체크를 고칠 수 있는 계정인지: 일반 선생님, 또는 (최고 관리자가 볼 때) 다른 관리자
+  const permForm = (x) => !!S.st.perm && (!x.admin || (S.isSuper && !x.super && !!S.perm && 'limited' in S.perm));
   function permSection(x) {
-    if (x.admin) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0">관리자는 모든 기능을 쓸 수 있어요.</p></div>';
+    if (x.admin && !permForm(x)) {
+      const l = S.st.perm && S.st.perm[x.id], off = !x.super && l && l.admin_limit ? l : null;
+      const names = off ? [...PERM_TABS.flatMap(g => g[1]).filter(([k]) => (off.tabs_off || []).includes(k)), ...PERM_EDIT.filter(([k]) => !permEditOn(off, k))].map(t => t[1].replace(' 🔒', '')) : [];
+      if (off && !(off.tabs_off || []).includes('exam') && ((off.exam_scope || 'all') !== 'all' || off.exam_check === false || off.exam_admin === false)) names.push('모의고사 일부');
+      return `<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0">${x.super ? '최고 관리자는 항상 모든 기능을 쓸 수 있어요.' : off ? '뺀 권한: ' + esc(names.join(' · ')) + '.' : '모든 기능을 쓸 수 있어요.'}${x.super ? '' : S.isSuper ? ' 관리자의 권한을 빼려면 SQL 75단계(work_step75)를 먼저 실행해 주세요.' : ' 관리자의 권한은 최고 관리자만 바꿀 수 있어요.'}</p></div>`;
+    }
     if (!S.st.perm) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0;color:var(--late)">권한 SQL(work_step40)을 먼저 실행해 주세요.</p></div>';
-    const p = S.st.perm[x.id] || { tabs_off: [], notice: false, duty: false, plan: false };
+    const row = S.st.perm[x.id];
+    const p = x.admin ? (row && row.admin_limit ? row : { tabs_off: [], notice: true, duty: true, plan: true }) : row || { tabs_off: [], notice: false, duty: false, plan: false };
     return `<div class="sh-sec"><div class="h">기능 권한 <span style="display:flex;gap:6px">${S.st.job ? '' : '<button type="button" class="btn-line pl-sm" data-preset="basic">일반 담임</button><button type="button" class="btn-line pl-sm" data-preset="lead">파트장</button>'}<button type="button" class="btn-line pl-sm" data-preset="all">모두 켜기</button></span></div>
       <div class="perm-g">${PERM_TABS.map(([g, ts]) => `<div><div class="meta2" style="font-weight:700">${g}</div>${ts.map(([k, l]) => `<label class="chk"><input type="checkbox" data-ptab="${k}" ${(p.tabs_off || []).includes(k) ? '' : 'checked'}> ${l}</label>`).join('')}</div>`).join('')}</div>
       <div class="perm-exam ${(p.tabs_off || []).includes('exam') ? 'hidden' : ''}"><div class="meta2" style="font-weight:700">모의고사 세부</div>
@@ -6310,7 +6376,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         </div></div>
       <div class="meta2" style="font-weight:700">고치기 권한</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${permEditOn(p, k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문${SCORE_SUPER_ONLY ? '' : ' · 단어 · 아이젠'} · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
+      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문${SCORE_SUPER_ONLY ? '' : ' · 단어 · 아이젠'} · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 켜 둔 화면에도 10분 안에 저절로 적용돼요.${x.admin ? ' <b>관리자라서</b> 체크를 꺼도 선생님 관리 · 업무일지 명단 설정 · 공휴일/입시 고치기는 할 수 있어요. 그것까지 막으려면 위의 [관리자 해제]를 해 주세요.' : ''}</p>
       <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">${S.st.job ? '직책 · 권한 저장' : '권한 저장'}</button></div></div>`;
   }
   function permExamShow() { const c = document.querySelector('#smsDlg [data-ptab="exam"]'), box = document.querySelector('#smsDlg .perm-exam'); if (c && box) box.classList.toggle('hidden', !c.checked); }
@@ -6332,9 +6398,10 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       const { error } = await db.rpc('work_staff_perm_save', { p_login: x.id, p_tabs_off: off, p_notice: ed.notice, p_duty: ed.duty, p_plan: ed.plan,
         p_exam_scope: ex.exam_scope, p_exam_check: ex.exam_check, p_exam_admin: ex.exam_admin, p_lecture: ed.lecture });
       if (error) throw error;
-      S.st.perm[x.id] = { id: x.id, tabs_off: off, notice: ed.notice, duty: ed.duty, plan: ed.plan, lecture: ed.lecture, ...ex };
+      const all = !off.length && ed.notice && ed.duty && ed.plan && ed.lecture && ex.exam_scope === 'all' && ex.exam_check && ex.exam_admin;
+      S.st.perm[x.id] = { id: x.id, tabs_off: off, notice: ed.notice, duty: ed.duty, plan: ed.plan, lecture: ed.lecture, admin_limit: x.admin && !all, ...ex };
       const ch = await jobPut(x);
-      toast(`${x.name || x.id} 선생님 ${ch ? '직책 · 권한' : '권한'}을 저장했어요.`); renderStaff();
+      toast(`${x.name || x.id} 선생님 ${ch ? '직책 · 권한' : '권한'}을 저장했어요. 켜 둔 화면에도 10분 안에 적용돼요.`); renderStaff();
     } catch (e) { stErr(e); }
     finally { b.disabled = false; }
   }
@@ -7330,8 +7397,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   wideMQ.addEventListener('change', render);
 
   // 20초마다(2분 동안 안 쓰면 10분마다) '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
-  //  전체 명단은 10분마다 한 번만 새로 받음
-  const fullDue = () => Date.now() - (S.fullAt || 0) > (isRest() ? 9 : 10) * 60e3;      // 쉬는 중에는 10분 확인 때마다 전체를 받게 조금 짧게
+  //  전체 명단은 20분마다 한 번만 새로 받음 (용량 절약, 전에는 10분)
+  const fullDue = () => Date.now() - (S.fullAt || 0) > (isRest() ? 19 : 20) * 60e3;      // 쉬는 중에는 10분 확인 두 번에 한 번 전체를 받게 조금 짧게
   function okMark() {      // 날짜 아래 '마지막 확인 9:20'
     S.okAt = Date.now(); const m = kstMinutes();
     $('lastChk').textContent = `마지막 확인 ${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
@@ -7377,7 +7444,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     }
     if (S.tab === 'close' && due(S.cl.syncAt, 60e3)) pollCloseSync();                                            // 마감보고: 다른 선생님 명렬 갱신 확인
     if (S.tab === 'diary' && due(S.dy.at, 60e3)) loadDiary(true);                                                // 업무일지: 다른 선생님 작성
-    if (S.tab === 'home' && due(S.hm.at, 60e3)) loadHome(true);                                                  // 홈
+    if (S.tab === 'home' && Date.now() - S.hm.at > HM_GAP) loadHome(true);                                       // 홈: 5분마다 (쉬다가 돌아와도 5분이 지났을 때만)
     if (S.tab === 'plan' && $('smsDlg').classList.contains('hidden') && due(S.pl.at, 60e3)) loadPlan(true);      // 일정: 창이 닫혀 있을 때
     if (S.tab === 'duty' && !S.du.edit && due(S.du.at, 60e3)) loadDuty(true);                                    // 근무표: 고치는 중이 아니면
     poll();
@@ -7394,6 +7461,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
+    checkPerm();                             // 권한은 쉬는 중에도 10분 안에 확인
     if (queue.length) flushQueue();          // 저장 대기 출결은 쉬는 중에도 계속 보냄
     if (isRest() && Date.now() - RS.tick < ((S.okAt || 0) >= RS.tick ? REST_GAP - 5e3 : 60e3)) return;      // 지난번에 못 받았으면 1분 뒤 다시
     RS.tick = Date.now(); autoTick();
@@ -7415,6 +7483,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }, true));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !S.data) return;
+    checkPerm();
     if (isRest()) return used();
     RS.act = Date.now(); S.extrasAt = 0; poll();
   });
