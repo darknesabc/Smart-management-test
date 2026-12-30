@@ -684,7 +684,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       <button type="button" id="tabSch" data-g="mng" class="hidden">스케줄 관리</button>
       <button type="button" id="tabImp" data-g="mng" class="hidden">단과 관리</button>
       <button type="button" id="tabLeft" data-g="mng" class="hidden">퇴원생</button>
-      <button type="button" id="tabStaff" data-g="mng" data-admin="1" class="hidden">선생님 관리</button>
+      <button type="button" id="tabStaff" data-g="mng" data-admin="1" class="hidden">계정관리</button>
       <button type="button" id="tabDiary" data-g="work" class="hidden">업무일지</button>
       <button type="button" id="tabDuty" data-g="work" class="hidden">근무표</button>
       <button type="button" id="tabPlan" data-g="work" class="hidden">일정</button>
@@ -1072,7 +1072,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (S.tab === 'score') return `${SC_NAME[S.sc.kind]} ${S.sc.no}회${S.sc.hall === 'all' ? '' : ' · ' + S.sc.hall + '관'}`;
     if (S.tab === 'close') return '마감보고';
     if (S.tab === 'letter') return '가정통신문';
-    if (S.tab === 'staff') return '선생님 관리';
+    if (S.tab === 'staff') return '계정관리';
     if (S.tab === 'home') return '홈';
     if (S.tab === 'plan') return `일정 ${(S.pl.month || '').slice(0, 7)}`;
     if (S.tab === 'duty') return `근무표 ${(S.du.month || '').slice(0, 7)}`;
@@ -1199,7 +1199,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       if (error || !data) return; $('whoName').textContent = data + ' 선생님';
       try { localStorage.setItem(key, data); } catch (e) {}
     }).catch(() => {});
-    db.rpc('work_my_job').then(({ data, error }) => {      // 내 직책 (선생님 관리에서 정함, 60단계 SQL 전이면 표시 없음)
+    db.rpc('work_my_job').then(({ data, error }) => {      // 내 직책 (계정관리에서 정함, 60단계 SQL 전이면 표시 없음)
       if (error || !data) return; S.job = data; $('whoJob').textContent = data; $('whoJob').classList.remove('hidden');
       if (S.tab === 'home' && S.data) renderHome();
     }).catch(() => {});
@@ -1210,12 +1210,12 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     subscribeRT();
   }
 
-  // ---------- 기능 권한 (선생님 관리에서 관리자가 정함) ----------
+  // ---------- 기능 권한 (계정관리에서 관리자가 정함) ----------
   //  탭 숨김은 화면에서만 (마감보고 · 퇴원생은 서버에서도 막음). 못 불러오면 예전처럼 모두 보여요.
   S.perm = null;
   const tabKey = (b) => b.id.slice(3).toLowerCase();          // tabAtt → att
   const LETTER_SUPER_ONLY = true;                             // 가정통신문: 최고 관리자에게만 (모두에게 열 때 false + work_step65.sql 의 work_letter_assert_)
-  const SCORE_SUPER_ONLY = true;                              // 단어 · 아이젠: 최고 관리자에게만 (열 때 false + work_step71.sql 의 work_score_assert_). false 면 선생님 관리에 탭 체크와 직책 [조교]가 나타남
+  const SCORE_SUPER_ONLY = true;                              // 단어 · 아이젠: 최고 관리자에게만 (열 때 false + work_step71.sql 의 work_score_assert_). false 면 계정관리에 탭 체크와 직책 [조교]가 나타남
   //  조교처럼 점수 탭만 켜진 사람: 홈도 숨기고 바로 점수 화면으로
   const scoreOnly = () => { const off = !SCORE_SUPER_ONLY && !permFull() && S.perm?.tabs_off || []; return !!off.length && !off.includes('score') && [...$('subNav').querySelectorAll('[data-g]')].map(tabKey).every(k => ['home', 'score', 'letter', 'staff'].includes(k) || off.includes(k)); };
   //  관리자도 최고 관리자가 일부 권한을 뺄 수 있어요 (75단계, S.perm.limited). permFull = 모든 기능을 쓰는 관리자
@@ -2568,7 +2568,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const exTeacher = (r) => r.ext ? '외부생' : (r.teacher || '');
   const okPhone = (v) => String(v || '').replace(/\D/g, '').length >= 8 ? String(v).trim() : '';
   const exTook = (r, i) => (r.took || '')[i] === '1';
-  // 모의고사 세부 권한 (선생님 관리에서 정함 · 화면에서만): 볼 학생 · 응시 체크 · 시험 관리
+  // 모의고사 세부 권한 (계정관리에서 정함 · 화면에서만): 볼 학생 · 응시 체크 · 시험 관리
   const exPerm = () => { const p = S.perm || {}; return { scope: permFull() ? 'all' : (p.exam_scope || 'all'), check: permFull() || p.exam_check !== false, admin: permFull() || p.exam_admin !== false }; };
   function exScoped(data) {
     const sc = exPerm().scope; if (!data || sc === 'all') return data;
@@ -5421,7 +5421,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       what: '로그인하면 처음 나오는 화면이에요. **오늘 할 일**과 고른 층의 상황을 한눈에 보여 줘요. 여기서는 보기만 하고, 카드의 버튼을 누르면 그 탭으로 가요.',
       steps: [
         '맨 위에서 **층**과 **날짜**가 맞는지 확인해요.',
-        '"오늘 할 것"에서 결석 숫자, 내 업무일지, 전달사항을 봐요.',
+        '"오늘 할 것"에서 결석 숫자, 내 업무일지, 부원장님 지시사항을 봐요.',
         '"층 상황"에서 숫자를 누르면 그 탭이 열려요.',
         '집중 관리 학생과 아직 안 보낸 미등원 문자를 확인해요.',
       ],
@@ -5436,7 +5436,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       tour: [
         { at: '#floorSel', t: '층 고르기', d: '홈의 숫자는 모두 **여기서 고른 층** 기준이에요.' },
         { at: '#grpNav', t: '메뉴', d: '쓸 기능을 골라요. 선생님마다 보이는 메뉴가 다를 수 있어요.' },
-        { at: '#hmBody .hm-g3', t: '오늘 할 것', d: '지금 교시 결석, 내 업무일지, 부원장 전달사항이에요. 주황색 카드는 아직 할 일이 남았다는 뜻이에요.' },
+        { at: '#hmBody .hm-g3', t: '오늘 할 것', d: '지금 교시 결석, 내 업무일지, 부원장님 지시사항이에요. 주황색 카드는 아직 할 일이 남았다는 뜻이에요.' },
         { at: '#hmBody .hm-nums', t: '층 상황', d: '취침 · 교육점수 · 미등원 문자 숫자는 **누르면 그 탭**으로 가요.' },
         { at: '#hmBody .hm-g2', t: '집중 관리 · 미등원 문자', d: '챙겨 볼 학생과 1 · 4 · 7교시 문자를 보냈는지 보여 줘요.' },
         { at: '#helpBtn', t: '설명 [?]', d: '어느 탭에서든 누르면 그 화면 설명이 나와요.' },
@@ -5742,7 +5742,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['직책마다 권한이 어떻게 달라요?', '셋 다 퇴원생만 안 보여요. **일반 담임**은 전달사항 · 근무표 · 일정 고치기와 모의고사 시험 관리가 꺼져 있어요. **파트장**은 전달사항 쓰기만 꺼져 있고, **부원장**은 모두 켜져 있어요.'],
         ['부원장은 관리자예요?', '아니요. 직책만으로는 관리자가 되지 않아요. 필요하면 **최고 관리자**가 관리자로 따로 지정해요.'],
         ['권한을 바꿨는데 그 선생님 화면이 그대로예요.', '켜 둔 화면에는 **10분 안에** 저절로 적용돼요. 바로 보려면 그 선생님이 새로고침(F5)하면 돼요.'],
-        ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 선생님 관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.', 'super'],
+        ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 계정관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.', 'super'],
         ['탭을 끄면 어떻게 돼요?', '그 선생님 메뉴와 이 설명 목록에서 사라져요. 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요.'],
         ['사용 중지와 삭제는 뭐가 달라요?', '**사용 중지**는 언제든 풀 수 있어요. **삭제**는 중지한 계정만 할 수 있고 되돌릴 수 없어요.'],
         ['관리자를 해제할 수 없어요.', '마지막 남은 관리자는 해제하거나 중지할 수 없어요. 본인만 고칠 수 있게 보호된 계정도 있어요.'],
@@ -6012,8 +6012,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
           ${st === 'none' ? '' : st === 'off' ? `<div class="hc-acts"><button type="button" class="hm-go" ${hmGo('diary')}>현황판 보기 ›</button></div>` : `<div class="hc-acts"><button type="button" class="${st === 'done' ? 'btn-line' : 'btn-dark'}" ${hmGo('diary')}>${st === 'done' ? '일지 고치기' : '오늘 일지 쓰기'}</button></div>`}</div>`);
         const myPart = me ? me.part : 'all', kinds = { day: ['당일', 'b'], week: ['주간', 'g'], month: ['월간', 'g'] };
         const ns = (D.notices || []).filter(x => x.part === '전체' || myPart === 'all' || x.part === myPart || !D.me.member);
-        todo.push(`<div class="hc"><div class="hc-t">부원장 전달사항 ${hmLink('diary', '더 보기')}</div>${ns.length ? ns.sort((a, b) => ['day', 'week', 'month'].indexOf(a.kind) - ['day', 'week', 'month'].indexOf(b.kind)).slice(0, 5)
-          .map(x => `<div class="hm-li"><span class="hm-pill ${kinds[x.kind]?.[1] || 'g'}">${kinds[x.kind]?.[0] || ''}</span><span class="hm-tx">${esc(x.body)}</span></div>`).join('') : '<div class="hm-s">전달사항이 없어요.</div>'}</div>`);
+        todo.push(`<div class="hc"><div class="hc-t">부원장님 지시사항 ${hmLink('diary', '더 보기')}</div>${ns.length ? ns.sort((a, b) => ['day', 'week', 'month'].indexOf(a.kind) - ['day', 'week', 'month'].indexOf(b.kind)).slice(0, 5)
+          .map(x => `<div class="hm-li"><span class="hm-pill ${kinds[x.kind]?.[1] || 'g'}">${kinds[x.kind]?.[0] || ''}</span><span class="hm-tx">${esc(x.body)}</span></div>`).join('') : '<div class="hm-s">지시사항이 없어요.</div>'}</div>`);
       }
     }
     if (todo.length) out.push(`<div class="hm-sec">오늘 할 것</div><div class="hm-g3">${todo.join('')}</div>`);
@@ -6112,7 +6112,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (t === 'abs' && x === 'sms') setAbsMode('sms');
   });
 
-  // ---------- 선생님 관리 (관리자만) ----------
+  // ---------- 계정관리 (관리자만) ----------
   //  계정 만들기 · 비밀번호 초기화 · 사용 중지는 서버 함수 staff-admin 이 해요. (서비스 키는 서버에만)
   //  자동 새로고침은 안 해요. 탭을 열 때 · [새로고침]을 누를 때만 불러와요.
   S.st = { list: null, q: '', at: 0, err: '', me: '' };
@@ -6408,7 +6408,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         </div></div>
       <div class="meta2" style="font-weight:700">고치기 권한</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${permEditOn(p, k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문${SCORE_SUPER_ONLY ? '' : ' · 단어 · 아이젠'} · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 켜 둔 화면에도 10분 안에 저절로 적용돼요.${x.admin ? ' <b>관리자라서</b> 체크를 꺼도 선생님 관리 · 업무일지 명단 설정 · 공휴일/입시 고치기는 할 수 있어요. 그것까지 막으려면 위의 [관리자 해제]를 해 주세요.' : ''}</p>
+      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문${SCORE_SUPER_ONLY ? '' : ' · 단어 · 아이젠'} · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 켜 둔 화면에도 10분 안에 저절로 적용돼요.${x.admin ? ' <b>관리자라서</b> 체크를 꺼도 계정관리 · 업무일지 명단 설정 · 공휴일/입시 고치기는 할 수 있어요. 그것까지 막으려면 위의 [관리자 해제]를 해 주세요.' : ''}</p>
       <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">${S.st.job ? '직책 · 권한 저장' : '권한 저장'}</button></div></div>`;
   }
   function permExamShow() { const c = document.querySelector('#smsDlg [data-ptab="exam"]'), box = document.querySelector('#smsDlg .perm-exam'); if (c && box) box.classList.toggle('hidden', !c.checked); }
@@ -7129,7 +7129,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     try {
       const [{ data, error }, jb] = await Promise.all([db.rpc('work_diary_member_list'), db.rpc('work_staff_job_all').then(r => r, () => ({ error: true }))]);
       if (error) throw error; list = data || [];
-      S.dy.jobOn = !jb.error;                                   // 60단계부터 표시 = 직책 (선생님 관리에서 정함)
+      S.dy.jobOn = !jb.error;                                   // 60단계부터 표시 = 직책 (계정관리에서 정함)
       if (S.dy.jobOn) list.forEach(x => { x.title = (jb.data || {})[x.id] || ''; });
     }
     catch (e) { stClose(); return toast(dyErr(e), { err: true }); }
@@ -7142,7 +7142,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <td style="text-align:center"><input type="checkbox" data-f="in_board" ${x.in_board ? 'checked' : ''}></td>
         <td><button type="button" class="btn-line" data-msave style="min-height:36px">저장</button></td></tr>`;
     d.querySelector('.sheet-box').innerHTML = `<div class="grab"></div><div class="sh-head"><div><div class="t1">업무일지를 쓰고 현황판에 나올 선생님</div><div class="t2">업무일지 명단</div></div></div>
-      <p class="sms-note" style="margin:0">명단을 체크하고 파트 · 순서(작을수록 위)를 정한 뒤 줄마다 <b>[저장]</b>을 눌러요. <b>현황판</b>을 끄면 일지는 쓰지만 작성 인원에서 빠져요(부원장 등). ${S.dy.jobOn ? '직책과 ' : ''}전달사항 · 근무표 · 일정 고치기 권한은 <b>[관리 → 선생님 관리]</b>에서 선생님마다 정해요. 명단에서 빼도 쓴 일지는 남아요.</p>
+      <p class="sms-note" style="margin:0">명단을 체크하고 파트 · 순서(작을수록 위)를 정한 뒤 줄마다 <b>[저장]</b>을 눌러요. <b>현황판</b>을 끄면 일지는 쓰지만 작성 인원에서 빠져요(부원장 등). ${S.dy.jobOn ? '직책과 ' : ''}전달사항 · 근무표 · 일정 고치기 권한은 <b>[관리 → 계정관리]</b>에서 선생님마다 정해요. 명단에서 빼도 쓴 일지는 남아요.</p>
       <datalist id="dyPartList">${partOpts.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <div class="tbox" style="max-height:60vh;overflow:auto"><table class="sheet"><thead><tr><th>명단 · 이름</th><th>파트</th><th>순서</th><th>${S.dy.jobOn ? '직책' : '표시'}</th><th>현황판</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>
       <div style="display:flex"><button type="button" class="btn-dark" data-x style="margin-left:auto">닫기</button></div>`;
