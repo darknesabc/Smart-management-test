@@ -1,4 +1,4 @@
-// 가정통신문 (업무 페이지 보고 · 시험 › 가정통신문) — index.html 이 탭을 처음 열 때 불러와요. 서버 함수: work_step65.sql · 67(학부모 페이지) · 69(양식 고르기) · 70(이름)
+// 가정통신문 (업무 페이지 보고 · 시험 › 가정통신문) — index.html 이 탭을 처음 열 때 불러와요. 서버 함수: work_step65.sql · 67(학부모 페이지) · 69(양식 고르기) · 70(이름) · 73(2쪽 뽑은 기록)
 //  · 종이 모양 = bg1~3.webp(PPT 원본에서 바뀌는 글자만 뺀 그림) 위에 글자 · 사진을 그림 → PDF 도 같은 그림
 //  · 학생 사진 · 스캔본은 이 창 안에서만 씀 (새로고침하면 사라짐). [올리기]를 누르면 완성된 통신문만 비공개 저장소 letters 에 올라감
 //  · 점수 계산은 index.html 의 edCompute 그대로 (X.edu), 취침은 순찰 화면과 같은 기록(work_letter_sleep)
@@ -10,7 +10,7 @@ window.RLLetter = (function () {
   const CLS = ['HS', '서/의치대', '연고대', '블루', '그린'], GRADES = ['고1', '고2', '고3', 'N수'];
   const EDU_NAME = { '전자기기 부정사용': '학습목적 외 전자기기 부정 사용', '취침강제하원(7회)': '취침 강제하원(당일 7회)' };
   const L = { mon: null, floor: null, data: null, busy: '', err: '', hall: 'all', t: '', cls: '', st: '', grades: new Set(['고1', '고2', '고3']),
-    halls: {}, pin: new Map(), scans: new Map(), loose: [], dirty: false, only: false, seq: 0, board: null, files: {}, pubErr: '' };
+    halls: {}, pin: new Map(), scans: new Map(), loose: [], dirty: false, only: false, seq: 0, board: null, files: {}, pubErr: '', print: null, printErr: '' };
 
   // ---------- 작은 도구 ----------
   const E = (v) => X.esc(v), $q = (s) => root.querySelector(s);
@@ -92,7 +92,7 @@ window.RLLetter = (function () {
       const w = saved.week || {};
       list.forEach(s => { Object.assign(s, stats[s.id] || { late: 0, sleep: 0, sleepMon: 0, items: [], total: 0 }); const n = (saved.notes || {})[s.id] || []; s.n1 = n[0] || ''; s.n2 = n[1] || ''; });
       L.data = { mon, floor, ref, list, byId, week: { label: w.label || '', plan: w.plan || '', at: w.at || null, by: w.by || '' }, form, avg: w.avg || null, avgAt: w.avg_at || null };
-      L.dirty = false; L.busy = ''; L.board = null; L.files = {}; L.pubErr = ''; draw(); loadBoard();
+      L.dirty = false; L.busy = ''; L.board = null; L.files = {}; L.pubErr = ''; L.print = null; L.printErr = ''; draw(); loadBoard(); loadPrint();
       if (!L.data.avg || L.data.avg.to < ref) await calcAvg(my, { [floor]: { stats, students: base.students || [] } });
     } catch (e) { if (!live()) return; L.busy = ''; L.err = X.isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : e.code === 'PGRST202' ? 'work_step65.sql 을 먼저 실행해 주세요.' : (e.message || '불러오지 못했어요.'); draw(); }
   }
@@ -357,22 +357,78 @@ window.RLLetter = (function () {
   }
   const enrolled = () => targets().filter(s => !s.pre), PRE_NO = '입학예정 학생은 2쪽 인쇄만 돼요. 나머지는 명렬에서 신규로 바뀐 뒤에 할 수 있어요.';
   async function exportAs(kind) {
-    const list = kind === 'p2' ? targets().filter(full) : enrolled(); if (!list.length && targets().length && kind !== 'p2') return X.toast(PRE_NO, { err: true }); if (!await ready(list, kind === 'p2')) return;
+    if (kind === 'p2') { const l = targets().filter(full); return await ready(l, true) && printP2(l, fileHead() + '_2쪽인쇄용.pdf'); }
+    const list = enrolled(); if (!list.length && targets().length) return X.toast(PRE_NO, { err: true }); if (!await ready(list)) return;
     busy('PDF 만드는 중…');
     try {
       const { PDFDocument } = await pdfLib(); let zip = null, all = null;
       if (kind === 'zip') zip = new (await X.loadJSZip())(); else all = await PDFDocument.create();
       for (let i = 0; i < list.length; i++) {
         const s = list[i]; busy(`PDF 만드는 중… ${i + 1}/${list.length}`); await tick();
-        if (kind === 'p2') await putPage(all, await jpg(await page(2, s)));
-        else if (kind === 'one') await studentPages(all, s);
+        if (kind === 'one') await studentPages(all, s);
         else { const d = await PDFDocument.create(); await studentPages(d, s); zip.file(safe(`${s.seat}_${nameOf(s.name)}_${s.id}.pdf`), await d.save()); }
       }
       busy('파일로 묶는 중…');
       const blob = zip ? await zip.generateAsync({ type: 'blob' }) : new Blob([await all.save()], { type: 'application/pdf' });
-      X.download({ blob, name: fileHead() + (kind === 'p2' ? '_2쪽인쇄용.pdf' : zip ? '_학생별.zip' : '_전체.pdf') }); X.toast(`${list.length}명 파일을 내려받았어요.`);
+      X.download({ blob, name: fileHead() + (zip ? '_학생별.zip' : '_전체.pdf') }); X.toast(`${list.length}명 파일을 내려받았어요.`);
     } catch (e) { fail(e); }
     busy('');
+  }
+  // ---------- 2쪽 인쇄 (work_step73.sql) ----------
+  //  뽑은 학생을 서버에 남겨서, 다음에는 새로 들어왔거나 좌석 · 이름이 바뀐 학생만 뽑을 수 있게 함 (다른 PC 에서도 이어짐)
+  async function loadPrint() {
+    const D = L.data; if (!D) return;
+    try { const v = await rpc('work_letter_print_list', { p_mon: D.mon, p_grades: [...L.grades] }); if (L.data !== D) return; L.print = v; L.printErr = ''; }
+    catch (e) { if (L.data !== D) return; L.print = null; L.printErr = X.isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : e.code === 'PGRST202' ? 'work_step73.sql 을 실행하면 추가분만 뽑을 수 있어요.' : (e.message || '불러오지 못했어요.'); }
+    if (!L.busy) draw();
+  }
+  const why = (x) => !x.at ? '새로 추가' : x.was_seat !== x.seat ? '좌석 바뀜' : x.was_name !== x.name ? '이름 바뀜' : '';
+  // 배경은 파일에 한 번만 넣고 학생마다 글자 · QR 만 얹음 (3~7층 전체도 한 파일로 가볍게)
+  async function p2Pdf(list) {
+    const { PDFDocument } = await pdfLib(), d = await PDFDocument.create(), bg = (await kit())[1], c = document.createElement('canvas'); c.width = PX; c.height = PY; c.getContext('2d').drawImage(bg, 0, 0, PX, PY);
+    const back = await d.embedJpg(await jpg(c)), areas = [[1165, 50, 370, 210], [1400, 2050, 140, 140]];      // 좌석 · 학번 · 이름 / QR (그림 점 기준)
+    for (let i = 0; i < list.length; i++) {
+      if (i % 10 === 0) { busy(`2쪽 만드는 중… ${i + 1}/${list.length}`); await tick(); }
+      const cv = await page(2, list[i], false, true), p = d.addPage([PW, PH]); p.drawImage(back, { x: 0, y: 0, width: PW, height: PH });
+      for (const [x, y, w, h] of areas) {
+        const o = document.createElement('canvas'); o.width = w; o.height = h; o.getContext('2d').drawImage(cv, -x, -y);
+        const b = await new Promise(ok => o.toBlob(ok, 'image/png')); p.drawImage(await d.embedPng(await b.arrayBuffer()), { x: x / K, y: PH - (y + h) / K, width: w / K, height: h / K });
+      }
+      cv.width = cv.height = 0;
+    }
+    busy('파일로 묶는 중…'); return new Blob([await d.save()], { type: 'application/pdf' });
+  }
+  async function printP2(list, name) {
+    try {
+      const blob = await p2Pdf(list); let bad = '';
+      if (L.print) try { await rpc('work_letter_print_save', { p_items: list.map(s => ({ id: s.id, seat: s.seat, name: nameOf(s.name) })) }); } catch (e) { bad = ' 뽑은 기록은 남기지 못했어요. 다음 추가분에 이 학생들이 또 나올 수 있어요.'; }
+      X.download({ blob, name }); X.toast(`2쪽 ${list.length}명을 내려받았어요.${bad}`, bad ? { err: true, ms: 9000 } : {});
+    } catch (e) { fail(e); }
+    L.busy = ''; await loadPrint(); draw();
+  }
+  async function printAll(add) {      // 3~7층. add = 추가분만. 누를 때 명단을 새로 읽음
+    busy('명단을 확인하는 중…'); await loadPrint(); L.busy = ''; if (!L.print) { draw(); return X.toast(L.printErr, { err: true }); }
+    const list = L.print.list.filter(x => !add || why(x)).sort((a, b) => X.cmpSeat(a.seat, b.seat)); draw();
+    if (!list.length) return X.toast(add ? '새로 뽑을 학생이 없어요.' : '학생이 없어요.');
+    const by = [3, 4, 5, 6, 7].map(f => [f, list.filter(x => x.seat.startsWith(f + '-')).length]).filter(x => x[1]).map(([f, n]) => `${f}층 ${n}명`).join(', ');
+    if (!confirm(`2쪽 ${add ? '추가분' : '3~7층 전체'} ${list.length}명을 뽑을까요?\n${by}\n좌석 순서대로 한 파일로 나와요.`)) return;
+    const t = X.S.today, was = L.print; await printP2(list, safe(`가정통신문_2쪽인쇄용_${add ? '추가분' : '3~7층전체'}_${+t.slice(5, 7)}월${+t.slice(8, 10)}일_${list.length}명.pdf`));
+    if (add && (was.gone.length || list.some(x => x.at))) printList(was);          // 예전 종이를 빼야 하는 학생이 있으면 바로 보여 줌
+  }
+  function printList(P = L.print) {    // 추가 · 바뀜 · 빠짐 보기 (나눠 줄 때 뺄 종이 찾기)
+    const add = P.list.filter(x => why(x)), tb = (h, rows) => `<div class="lt-w" style="max-height:34vh;overflow:auto"><table class="lt-t"><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(a => `<tr>${a.map(v => `<td>${E(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const old = [...P.gone.map(x => [x.seat, x.name, '명단에서 빠짐']), ...add.filter(x => x.at).map(x => [x.was_seat, x.was_name, `${why(x)} → ${x.seat} ${x.name}`])].sort((a, b) => X.cmpSeat(a[0], b[0]));
+    X.modal('2쪽 인쇄', '추가할 종이와 뺄 종이', `<h3 style="margin:0">추가로 뽑을 학생 ${add.length}명</h3>${add.length ? tb(['좌석', '이름', '이유'], add.map(x => [x.seat, x.name, why(x) + (x.pre ? ' (입학예정)' : '')])) : '<p>없어요.</p>'}
+      <h3 style="margin:0">이미 뽑은 것 중 뺄 종이 ${old.length}장</h3>${old.length ? tb(['종이의 좌석', '종이의 이름', '이유'], old) : '<p>없어요.</p>'}${P.gone.length ? '<p class="meta2">빠진 학생 종이를 치웠으면 화면의 [빠진 학생 정리]를 눌러 주세요. </p>' : ''}${add.some(x => x.at) ? '<p class="meta2">좌석 · 이름이 바뀐 학생은 추가분을 뽑고 나면 이 목록에서 없어져요. 지금 보면서 예전 종이를 빼 주세요.</p>' : ''}
+      <button type="button" class="btn-line" data-x style="align-self:flex-end">닫기</button>`, 720);
+  }
+  function printBox() {
+    const P = L.print; if (!P) return `<p class="meta2">${E(L.printErr || '뽑은 기록을 불러오는 중이에요…')}</p>`;
+    const add = P.list.filter(x => why(x)), nw = add.filter(x => !x.at).length, ch = add.length - nw, done = P.list.length - nw;
+    return `<div style="border-top:1px solid var(--line2);padding-top:10px;display:flex;flex-direction:column;gap:8px"><b>3~7층 한 번에 뽑기 <span class="meta2" style="font-weight:400">(입학예정 포함)</span></b>
+      <p class="meta2">뽑음 ${done}명 · 안 뽑음 ${nw}명${ch ? ` · <b style="color:var(--late)">뽑은 뒤 좌석 · 이름 바뀜 ${ch}명</b>` : ''}${P.gone.length ? ` · <b style="color:var(--late)">뽑은 뒤 명단에서 빠짐 ${P.gone.length}명</b>` : ''}</p>
+      <div class="lt-r"><button type="button" class="btn-dark" data-a="padd" ${add.length ? '' : 'disabled'}>추가분만 인쇄 (${add.length}명)</button><button type="button" class="btn-line" data-a="pall">3~7층 전체 인쇄</button>${done && add.length || P.gone.length ? '<button type="button" class="btn-line" data-a="plist">추가 · 뺄 종이 보기</button>' : ''}${P.gone.length ? '<button type="button" class="btn-line" data-a="pgone">빠진 학생 정리</button>' : ''}</div>
+      ${P.last ? `<p class="meta2">마지막: ${E(new Date(P.last.at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }))} ${E(P.last.by || '')} ${P.last.n}명 <button type="button" class="link-btn" data-a="pundo">이 기록 취소</button></p>` : ''}</div>`;
   }
   // ---------- 학부모 페이지 (work_step67.sql · 서버 함수 letter-open · parent 폴더) ----------
   //  올리기(up) → 확인 → 공개(open). 3~7층을 한 번에 공개하고, 그때 지난주 것은 지움
@@ -538,7 +594,8 @@ window.RLLetter = (function () {
         <p class="meta2">${L.hall === 'all' ? '관을 고르면 사진을 넣을 수 있어요. 이름에 학번이 있는 사진은 전체에서도 돼요.' : m.left > 0 ? `<b style="color:var(--late)">사진이 ${m.left}장 남아요. 잘못 들어간 사진을 [이 사진 빼기] 해 주세요.</b>` : `사진 ${nP}명 / ${L3.length}명`}</p></section>
       <section class="panel"><h2>3. 2쪽 인쇄하고 스캔 넣기</h2>
         <p class="sms-note">2쪽을 인쇄해서 손으로 쓴 뒤, 한꺼번에 스캔한 PDF나 사진을 넣어요. 종이의 QR로 학생을 찾고, 완성 파일에서는 QR을 지워요. 순서가 섞이거나 거꾸로 스캔해도 괜찮아요. 인쇄는 꼭 [2쪽 인쇄용 PDF]로 해 주세요.${nPre ? '<br><b>입학예정 학생도 미리 인쇄할 수 있어요.</b> 그 종이는 입학한 뒤 첫 통신문을 만드는 주에 스캔하면 돼요.' : ''}</p>
-        <div class="lt-r"><button type="button" class="btn-dark" data-a="p2">2쪽 인쇄용 PDF</button><button type="button" class="btn-line" data-pick="scan">스캔본 넣기</button><span class="meta2">스캔 ${nS}명 / ${L3.length}명</span></div>
+        <div class="lt-r"><button type="button" class="btn-dark" data-a="p2">2쪽 인쇄용 PDF (지금 고른 ${list.filter(full).length}명)</button><button type="button" class="btn-line" data-pick="scan">스캔본 넣기</button><span class="meta2">스캔 ${nS}명 / ${L3.length}명</span></div>
+        ${printBox()}
         ${L.loose.length ? `<div class="lt-ls">${L.loose.map((x, i) => `<div><img src="${x.url}" alt="못 찾은 스캔본"><span>${E(x.from)}<br><b style="color:var(--late)">${E(x.why)}</b></span><select data-loose="${i}" aria-label="학생 고르기"><option value="">학생 고르기</option>${D.list.map(s => `<option value="${E(s.id)}">${E(s.seat)} ${E(s.name)}</option>`).join('')}</select><div class="lt-r"><button type="button" class="lt-s" data-spin="${i}">돌리기</button><button type="button" class="lt-s" data-drop="${i}">버리기</button></div></div>`).join('')}</div>` : ''}</section>` : ''}
       <section class="panel"><h2>${A ? 4 : 2}. 완성 파일 받기</h2>
         <p class="sms-note">${A ? '1쪽 + 손으로 쓴 2쪽 + 3쪽을 합쳐요.' + (F.full ? '' : ' 처음 받는 학생이 아니면 3쪽만 들어가요.') : '3쪽만 들어가요. 사진과 스캔본은 넣지 않아도 돼요.'} 영어단어 · 아이젠은 연동 전이라 "-"로 나와요. 학생 이름과 사진이 들어가니 다 쓴 파일은 지워 주세요.</p>
@@ -551,7 +608,7 @@ window.RLLetter = (function () {
         ${F.full ? '' : `<td style="white-space:nowrap">${full(s) ? '<b>1~3쪽</b><br><span class="meta2">처음 받음</span>' : '3쪽만'}${F.fresh && L.board && !s.pre ? `<div style="margin-top:4px"><button type="button" class="lt-s" data-r="${full(s) ? 'top3' : 'tofull'}">${full(s) ? '3쪽만으로' : '1~3쪽으로'}</button></div>` : ''}</td>`}
         ${!A ? '' : !full(s) || s.pre ? '<td></td>' : `<td><div style="display:flex;gap:8px;align-items:center">${p ? `<img class="lt-ph" src="${p.url}" alt="" loading="lazy">` : '<span class="lt-ph lt-no">없음</span>'}<div style="display:flex;flex-direction:column;gap:4px">${ab ? '<button type="button" class="lt-s" data-r="back">사진 있음</button>' : auto ? '<button type="button" class="lt-s" data-r="absent">사진 없음</button><button type="button" class="lt-s" data-r="out">이 사진 빼기</button>' : ''}<button type="button" class="lt-s" data-r="pin">${p ? '다른 사진' : '사진 고르기'}</button></div></div></td>`}
         ${!F.note ? '' : s.pre ? '<td></td>' : `<td><input class="sms-in" data-n="n1" maxlength="60" value="${E(s.n1)}" placeholder="첫 줄" aria-label="${E(s.name)} 한 줄 평가 첫 줄"><input class="sms-in" data-n="n2" maxlength="60" value="${E(s.n2)}" placeholder="둘째 줄 (없어도 돼요)" aria-label="${E(s.name)} 한 줄 평가 둘째 줄"><span class="meta2" data-ns="${E(s.id)}">${s.unsaved ? '저장 중…' : ''}</span></td>`}
-        <td class="num" style="white-space:nowrap">${s.pre ? '' : `지각 ${s.late}회<br>취침 ${s.sleep}회<br>교육 ${s.total}점`}</td>${!A ? '' : !full(s) ? '<td></td>' : `<td>${L.scans.has(s.id) ? '<b style="color:var(--ok)">있음</b> <button type="button" class="lt-s" data-r="unscan">빼기</button>' : '<span class="meta2">없음</span>'}</td>`}<td>${pubCell(s)}</td><td><button type="button" class="lt-s" data-r="view">미리보기</button></td></tr>`; }).join('') || '<tr><td colspan="8">해당하는 학생이 없어요.</td></tr>'}</tbody></table></div>`;
+        <td class="num" style="white-space:nowrap">${s.pre ? '' : `지각 ${s.late}회<br>취침 ${s.sleep}회<br>교육 ${s.total}점`}</td>${!A ? '' : !full(s) ? '<td></td>' : `<td>${L.scans.has(s.id) ? '<b style="color:var(--ok)">있음</b> <button type="button" class="lt-s" data-r="unscan">빼기</button>' : '<span class="meta2">없음</span>'}</td>`}<td>${pubCell(s)}</td><td><button type="button" class="lt-s" data-r="view">미리보기</button>${full(s) ? ' <button type="button" class="lt-s" data-r="p2one">2쪽만 인쇄</button>' : ''}</td></tr>`; }).join('') || '<tr><td colspan="8">해당하는 학생이 없어요.</td></tr>'}</tbody></table></div>`;
     if (L.draft) { $q('#ltLabel').value = L.draft[0]; $q('#ltPlan').value = L.draft[1]; }
     if (!L.dirty) L.draft = null;
     if (L.busy) busy(L.busy);
@@ -579,6 +636,11 @@ window.RLLetter = (function () {
       if (d.a === 'reload') { if (!okLeave()) return; try { await flushNotes(); } catch (e) { return fail(e); } dropDraft(); return load(true); }
       if (d.a === 'week') return saveWeek(); if (d.a === 'avg') { if (!L.avgBusy) calcAvg(L.seq); return; }
       if (d.a === 'allp3') { const ids = D.list.filter(x => !x.pre && (!x.grade || L.grades.has(x.grade)) && full(x)).map(x => x.id); return confirm(`${D.floor}층에서 처음 받는 학생 ${ids.length}명을 이미 받은 것으로 하고 3쪽만 보낼까요?`) && act('바꾸는 중…', () => rpc('work_letter_full', { p_mon: D.mon, p_ids: ids, p_on: false })); }
+      if (d.a === 'padd') return printAll(true); if (d.a === 'pall') return printAll(false); if (d.a === 'plist') return printList();
+      if (d.a === 'pundo' || d.a === 'pgone') {
+        const ids = d.a === 'pgone' ? L.print.gone.map(x => x.id) : null; if (!confirm(ids ? `명단에서 빠진 ${ids.length}명의 종이를 치웠나요?\n이 목록에서 지워요.` : `마지막에 뽑은 ${L.print.last.n}명의 기록을 취소할까요?\n이 학생들이 다시 추가분에 나와요.`)) return;
+        try { busy('바꾸는 중…'); await rpc('work_letter_print_undo', { p_ids: ids }); } catch (e) { fail(e); } L.busy = ''; await loadPrint(); return draw();
+      }
       if (d.a === 'photozip') return exportPhotos(); if (['p2', 'zip', 'one'].includes(d.a)) return exportAs(d.a);
       if (d.a === 'up') return upload(); if (d.a === 'size') return measure(); if (d.a === 'pub') return publish(); if (d.a === 'links') return links('all'); if (d.a === 'newlinks') return links('new'); if (d.a === 'unseen') return links('unseen');
       if (d.a === 'unpub') return confirm('이번 주 통신문을 모두 내릴까요? 학부모가 바로 볼 수 없게 돼요. 이미 저장한 파일은 되돌릴 수 없어요.') && act('내리는 중…', () => rpc('work_letter_state', { p_mon: D.mon, p_ids: null, p_to: 'up' }));
@@ -588,6 +650,7 @@ window.RLLetter = (function () {
       if (d.drop) { L.loose.splice(+d.drop, 1); return draw(); }
       const tr = b.closest('tr[data-id]'); if (!tr || !d.r) return; const s = D.byId[tr.dataset.id], h = L.halls[s.hall];
       if (d.r === 'top3' || d.r === 'tofull') return act('바꾸는 중…', () => rpc('work_letter_full', { p_mon: D.mon, p_ids: [s.id], p_on: d.r === 'tofull' }));
+      if (d.r === 'p2one') return printP2([s], safe(`가정통신문_2쪽인쇄용_${s.seat}_${nameOf(s.name)}.pdf`));
       if (d.r === 'view') return view(s); if (d.r === 'vup') return viewUp(s); if (d.r === 'recode') return recode(s);
       if (d.r === 'hold' || d.r === 'unhold') return act('바꾸는 중…', () => rpc('work_letter_state', { p_mon: D.mon, p_ids: [s.id], p_to: d.r === 'hold' ? 'held' : 'up' }));
       if (d.r === 'skip' && !confirm(`${nameOf(s.name)} 학생을 종이 전달로 바꿀까요?\n올린 통신문은 바로 지워지고 링크도 열리지 않아요.`)) return; if (d.r === 'skip' || d.r === 'unskip') return act('바꾸는 중…', () => rpc('work_letter_skip', { p_student_id: s.id, p_on: d.r === 'skip' })); if (d.r === 'unscan') { L.scans.delete(s.id); return draw(); }
@@ -602,7 +665,7 @@ window.RLLetter = (function () {
     });
     root.addEventListener('change', (ev) => {
       const t = ev.target, d = t.dataset;
-      if ('only' in d) { L.only = t.checked; return draw(); } if (d.form) return saveForm(d.form, !!t.value); if (d.f) { L[d.f] = t.value; draw(); } if (d.g1) { t.checked ? L.grades.add(d.g1) : L.grades.delete(d.g1); draw(); loadBoard(); }
+      if ('only' in d) { L.only = t.checked; return draw(); } if (d.form) return saveForm(d.form, !!t.value); if (d.f) { L[d.f] = t.value; draw(); } if (d.g1) { t.checked ? L.grades.add(d.g1) : L.grades.delete(d.g1); draw(); loadBoard(); loadPrint(); }
       if (d.loose && t.value) {
         const x = L.loose[+d.loose], id = t.value; if (L.scans.has(id) && !confirm('이 학생은 이미 스캔본이 있어요. 바꿀까요?')) { t.value = ''; return; }
         L.loose.splice(+d.loose, 1); L.scans.set(id, x); if (x.wiped) return draw();
