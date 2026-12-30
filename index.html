@@ -613,6 +613,7 @@ button.hm-n:hover{border-color:#C9CED6}
   .hp-body{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 }
 /* 영어단어 · 아이젠 점수 */
+.sc-day{margin:0;font-size:14px;color:var(--ink)}
 .sc-full{width:72px;height:40px;border:1px solid #D5D9E0;border-radius:10px;text-align:center;font-size:15px;font-weight:700;color:var(--ink);background:#fff}
 .sc-full.need{border-color:#F59E0B;background:#FFFBEB}
 #scBox{max-width:920px} #scBox td{height:44px}
@@ -829,7 +830,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   <main id="viewScore" class="hidden">
     <div class="kpis" id="scKpis"></div>
     <div class="toolbar">
-      <div class="seg" id="scKind" role="group" aria-label="과목"><button type="button" data-sck="word">영어단어</button><button type="button" data-sck="eisen">아이젠</button></div>
+      <div class="seg" id="scKind" role="group" aria-label="과목"><button type="button" data-sck="word">영어단어</button><button type="button" data-sck="eisen">아이젠 공통</button><button type="button" data-sck="eisen_p">아이젠 확통</button></div>
       <div class="pills" id="scNo" role="group" aria-label="회차"></div>
       <label class="ctl">만점 <input type="text" inputmode="decimal" id="scFull" class="sc-full num" maxlength="6" autocomplete="off"> 점</label>
       <label class="chk"><input type="checkbox" id="scFix"> 늘 이 만점</label>
@@ -846,6 +847,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       <label class="chk"><input type="checkbox" id="scPre"> 입학예정 포함</label>
       <input type="search" id="scQ" class="kio-q" placeholder="이름 · 좌석 검색" aria-label="학생 검색" autocomplete="off">
     </div>
+    <p class="sc-day" id="scDay"></p>
     <div class="tbox" id="scBox"></div>
     <p class="sms-note">점수를 치고 <b>Enter</b>를 누르면 저장되고 다음 학생으로 넘어가요. 안 본 학생은 [미응시]를 누르거나 <b>x</b>를 치세요 (0점과 달라요). 칸을 비우고 Enter를 누르면 점수가 지워져요.</p>
   </main>
@@ -4347,7 +4349,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (!tabAllowed('letter')) return;
     if (!letterP) {
       $('viewLetter').innerHTML = '<div class="empty-note">불러오는 중이에요…</div>';
-      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=4'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
+      letterP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'letter/letter.js?v=5'; sc.onload = () => res(window.RLLetter); sc.onerror = () => { sc.remove(); rej(new Error()); }; document.head.appendChild(sc); });
       letterP.catch(() => { letterP = null; $('viewLetter').innerHTML = '<div class="empty-note">letter 폴더를 찾지 못했어요. GitHub에 letter 폴더가 올라갔는지 확인하고 새로고침해 주세요.</div>'; });
     }
     letterP.then(m => { if (S.tab === 'letter') m.open({ S, db, esc, toast, addDays, dayLabel, wkMonOf, cmpSeat, isNetErr, loadJSZip, loadXlsx, EDU_CUM, download: clDownload, floors: FLOORS.filter(f => f !== SAMPLE_FLOOR),
@@ -5574,17 +5576,19 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       ],
     },
     score: {
-      what: '**영어단어 · 아이젠** 시험 점수를 넣는 화면이에요. 시험 본 날짜와 과목을 고르면 학생이 좌석 순서대로 나와요. 저장 버튼 없이 바로 저장돼요.',
+      what: '**영어단어 · 아이젠 공통 · 아이젠 확통** 시험 점수를 넣는 화면이에요. 시험 본 날짜와 과목을 고르면 학생이 좌석 순서대로 나와요. 저장 버튼 없이 바로 저장돼요.',
       steps: [
         '맨 위에서 층과 **시험 본 날짜**를 골라요.',
-        '[영어단어] · [아이젠] 가운데 하나를 고르고 만점을 확인해요. 비어 있으면 적어요.',
+        '[영어단어] · [아이젠 공통] · [아이젠 확통] 가운데 하나를 고르고 만점을 확인해요. 비어 있으면 적어요.',
         '점수를 치고 **Enter**를 누르면 다음 학생으로 넘어가요.',
         '안 본 학생은 [미응시]를 누르거나 x를 쳐요.',
         '"미입력만"을 켜서 빠진 학생이 없는지 확인해요.',
       ],
       faq: [
         ['만점을 매번 적어야 해요?', '만점이 늘 같으면 "늘 이 만점"을 체크하세요. 다음 시험부터 자동으로 채워져요. 이미 만든 시험의 만점은 안 바뀌어요.'],
-        ['같은 날 두 번 봤어요.', '회차 옆의 **+** 를 누르면 2회가 생겨요. 회차는 모든 층이 같이 써요.'],
+        ['시험 날짜는 어디서 정해요?', '맨 위 가운데 **날짜**가 시험 날짜예요. 다른 날 입력할 때는 먼저 **시험 본 날짜로 바꾸고** 넣어 주세요.'],
+        ['아이젠 공통만 하는 학생은요?', '[아이젠 확통]에서는 **비워 두면** 돼요. 0점이나 미응시로 넣지 마세요.'],
+        ['같은 날 두 번 봤어요.', '회차는 **그날 몇 번째 시험인지**예요. 날짜가 다르면 다시 1회부터예요. 회차 옆의 **+** 를 누르면 2회가 생겨요. 회차는 모든 층이 같이 써요.'],
         ['엑셀에 적어 둔 점수가 있어요.', '[한 번에 붙여 넣기]를 누르고 좌석(또는 이름)과 점수를 복사해 붙이면 돼요. 넣기 전에 못 찾은 줄과 바뀌는 점수를 보여 줘요.'],
         ['이름만 적어서 붙여도 돼요?', '네. 이 층에 같은 이름이 둘 이상이면 **넣지 않고 따로 알려 줘요.** 그 줄은 좌석을 같이 적어 주세요. 다른 층에 같은 이름이 있으면 확인하라고 알려 줘요.'],
         ['점수를 잘못 넣었어요.', '그 칸에 다시 치면 바뀌어요. 칸을 비우고 Enter를 누르면 지워져요.'],
@@ -5593,7 +5597,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['시험을 통째로 지우고 싶어요.', '점수가 없는 시험은 회차 옆 [시험 지우기]로 지워요. 점수가 있는 시험은 관리자만 지울 수 있어요.'],
       ],
       tour: [
-        { at: '#scKind', t: '과목', d: '영어단어와 아이젠 가운데 골라요. 마지막에 고른 것을 기억해요.' },
+        { at: '#scKind', t: '과목', d: '영어단어, 아이젠 공통, 아이젠 확통 가운데 골라요. 마지막에 고른 것을 기억해요.' },
         { at: ['#scFull', '#scFix'], t: '만점', d: '만점보다 큰 점수는 안 들어가요. 늘 같으면 옆의 체크를 켜 두세요.' },
         { at: '#scNo', t: '회차', d: '같은 날 여러 번 봤을 때만 **+** 를 눌러요.' },
         { at: '#scBox .sc-in', t: '점수 칸', d: '숫자를 치고 Enter. 위아래 화살표로도 옮겨 다녀요.' },
@@ -6402,8 +6406,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   //  과목 + 날짜(위쪽) + 회차 = 시험 하나. 칸을 벗어나거나 Enter 를 누르면 저장 줄(SC.q)에 넣고 바로 보내요.
   //  인터넷이 끊기면 줄에 남겨 두었다가 연결되면 보내요. 다른 선생님이 먼저 바꾼 학생은 덮어쓰지 않고 알려 줘요.
   //  다시 받을 때 표를 새로 만들지 않고 값만 바꿔요 (치는 중에 칸이 사라지지 않게)
-  const SC_NAME = { word: '영어단어', eisen: '아이젠' };
-  const SC = S.sc = { kind: ls.get('scoreKind', 'word') === 'eisen' ? 'eisen' : 'word', no: 1, add: 0, hall: 'all', pre: null, data: null, key: '', at: 0, err: '', q: new Map(), busy: false, sig: '', bad: {}, clash: {}, full: '' };
+  const SC_NAME = { word: '영어단어', eisen: '아이젠 공통', eisen_p: '아이젠 확통' };      // 'eisen' = 72단계 전에 '아이젠'이던 것
+  const SC = S.sc = { kind: ls.get('scoreKind', 'word') in SC_NAME ? ls.get('scoreKind', 'word') : 'word', no: 1, add: 0, hall: 'all', pre: null, data: null, key: '', at: 0, err: '', q: new Map(), busy: false, sig: '', bad: {}, clash: {}, full: '' };
   const scKey = () => [S.day, S.floor, SC.kind].join('|');
   const scTest = (no = SC.no) => (SC.data?.tests || []).find(t => t.no === no) || null;
   const scFull = () => { const t = scTest(); return t ? +t.full : SC.full !== '' ? +SC.full : +(SC.data?.full || 0); };      // 0 = 아직 안 정함
@@ -6443,6 +6447,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (!showT) $('scT').value = '';
     const msg = SC.err || (!D ? '불러오는 중…' : fut ? '아직 오지 않은 날짜예요. 시험 본 날짜로 바꿔 주세요.' : '');
     ['scFull', 'scFix', 'scPaste', 'scRecent'].forEach(i => { $(i).disabled = !D || !!SC.err || (fut && i !== 'scRecent'); });
+    $('scDay').innerHTML = msg ? '' : `<b>${dayLabel(S.day)}에 본 시험</b>으로 저장돼요.${SC.kind === 'word' ? '' : ` ${SC_NAME[SC.kind].slice(4)}을 안 하는 학생은 비워 두세요.`}`;
     if (msg) { SC.sig = ''; $('scKpis').innerHTML = ''; $('scNo').innerHTML = ''; $('scBox').innerHTML = `<div style="padding:24px;color:var(--${SC.err ? 'late' : 'mute'})">${esc(msg)}</div>`; if (!D) return; }
     // 회차 · 만점
     const last = Math.max(1, SC.no, SC.add, ...D.tests.map(t => t.no)), t = scTest(), full = scFull();
@@ -6479,7 +6484,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     });
     const base = scBase(), vs = base.map(r => scVal(r.id)), nums = vs.filter(v => v !== null && v !== 'x').map(Number), ab = vs.filter(v => v === 'x').length;
     const k = (l, v, c, opt) => `<div class="kpi ${opt || ''}"><div class="l">${l}</div><div class="v" style="color:var(--${c || 'ink'})">${v}</div></div>`;
-    $('scKpis').innerHTML = k('대상', `${base.length}명`) + k('점수 입력', `${nums.length}명`, 'ok') + k('미입력', `${base.length - nums.length - ab}명`, base.length - nums.length - ab ? 'late' : 'ink') + k('미응시', `${ab}명`)
+    $('scKpis').innerHTML = k('대상', `${base.length}명`) + k('점수 입력', `${nums.length}명`, 'ok') + k(SC.kind === 'word' ? '미입력' : '점수 없음', `${base.length - nums.length - ab}명`, SC.kind === 'word' && base.length - nums.length - ab ? 'late' : 'ink') + k('미응시', `${ab}명`)
       + k('평균', nums.length ? `${(nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)}<small> / ${full}</small>` : '-');
   }
   function scTime(at) { const d = new Date(Date.parse(at) + 9 * 3600e3), day = d.toISOString().slice(0, 10), hm = d.toISOString().slice(11, 16); return day === S.today ? hm : `${+day.slice(5, 7)}/${+day.slice(8)} ${hm}`; }
@@ -6496,7 +6501,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     scPaint(); scFlush(); return true;
   }
   async function scMake(day, kind, no, full) {       // 첫 점수를 넣을 때 시험을 만듦
-    const { error } = await db.rpc('work_score_test_set', { p_day: day, p_kind: kind, p_no: no, p_full: full, p_seen: null }); if (error) throw error;
+    const { error } = await db.rpc('work_score_test_set', { p_day: day, p_kind: kind, p_no: no, p_full: full, p_seen: null }); if (error) throw /kind_fkey/.test(error.message || '') ? new Error('점수 SQL(work_step72)을 먼저 실행해 주세요.') : error;
     if (S.day === day && SC.kind === kind && SC.data && !SC.data.tests.some(t => t.no === no)) { SC.data.tests.push({ no, full, n: 0, rows: {} }); SC.data.tests.sort((a, b) => a.no - b.no); }
   }
   async function scFlush() {
