@@ -612,6 +612,20 @@ button.hm-n:hover{border-color:#C9CED6}
   .hp-box{width:100%;height:auto;max-height:84vh;border:0;border-radius:20px 20px 0 0}
   .hp-body{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 }
+/* 영어단어 · 아이젠 점수 */
+.sc-full{width:72px;height:40px;border:1px solid #D5D9E0;border-radius:10px;text-align:center;font-size:15px;font-weight:700;color:var(--ink);background:#fff}
+.sc-full.need{border-color:#F59E0B;background:#FFFBEB}
+#scBox{max-width:920px} #scBox td{height:44px}
+.sc-in{width:76px;height:36px;border:1px solid #D5D9E0;border-radius:9px;text-align:center;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;background:#fff;color:var(--ink)}
+.sc-in:focus{outline:2px solid var(--ok);outline-offset:0}
+.sc-in:disabled{background:#F4F5F7}
+tr.sc-has .sc-in{background:var(--okSoft);border-color:#C7D5FB} tr.sc-x .sc-in{background:#EEF0F3;color:var(--sub);font-size:13px}
+tr.sc-bad .sc-in{border-color:var(--late);background:var(--lateSoft);color:var(--late)}
+.sc-ab{min-height:36px;min-width:58px;border:1px solid #D5D9E0;border-radius:9px;background:#fff;color:var(--sub);font-weight:700;font-size:13px}
+tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
+.sc-st{font-size:12px;color:var(--sub)} .sc-st.w{color:#B45309;font-weight:700} .sc-st.e{color:var(--late);font-weight:700}
+.sc-pre{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:#EEF0F3;color:var(--sub);font-size:11px;font-weight:700}
+@media (max-width:899px){ #scBox{border-radius:12px} #scBox th.sc-w,#scBox td.sc-w{display:none} #scBox th,#scBox td{padding-left:8px;padding-right:6px} .sc-in{width:68px} #scBox .sc-st{white-space:normal;display:block;max-width:92px} }
 </style>
 </head>
 <body>
@@ -663,6 +677,7 @@ button.hm-n:hover{border-color:#C9CED6}
       <button type="button" id="tabKio" data-g="life" class="hidden">태블릿 기록</button>
       <button type="button" id="tabRep" data-g="rep" class="hidden">인원보고</button>
       <button type="button" id="tabExam" data-g="rep" class="hidden">모의고사</button>
+      <button type="button" id="tabScore" data-g="rep" class="hidden">단어 · 아이젠</button>
       <button type="button" id="tabClose" data-g="rep" class="hidden">마감보고</button>
       <button type="button" id="tabLetter" data-g="rep" class="hidden">가정통신문</button>
       <button type="button" id="tabSch" data-g="mng" class="hidden">스케줄 관리</button>
@@ -809,6 +824,30 @@ button.hm-n:hover{border-color:#C9CED6}
     </div>
     <p class="sms-note" id="exNote" style="margin:0"></p>
     <div id="exBody"></div>
+  </main>
+
+  <main id="viewScore" class="hidden">
+    <div class="kpis" id="scKpis"></div>
+    <div class="toolbar">
+      <div class="seg" id="scKind" role="group" aria-label="과목"><button type="button" data-sck="word">영어단어</button><button type="button" data-sck="eisen">아이젠</button></div>
+      <div class="pills" id="scNo" role="group" aria-label="회차"></div>
+      <label class="ctl">만점 <input type="text" inputmode="decimal" id="scFull" class="sc-full num" maxlength="6" autocomplete="off"> 점</label>
+      <label class="chk"><input type="checkbox" id="scFix"> 늘 이 만점</label>
+      <span class="rep-acts">
+        <label class="ctl">지난 시험 <select id="scRecent"></select></label>
+        <button type="button" class="btn-line" id="scPaste">한 번에 붙여 넣기</button>
+        <button type="button" class="btn-line" id="scReload">새로고침</button>
+      </span>
+    </div>
+    <div class="toolbar">
+      <div class="halls" id="scHalls" role="group" aria-label="관 선택"></div>
+      <label class="ctl" id="scTBox">담임 <select id="scT"></select></label>
+      <label class="chk"><input type="checkbox" id="scOnly"> 미입력만</label>
+      <label class="chk"><input type="checkbox" id="scPre"> 입학예정 포함</label>
+      <input type="search" id="scQ" class="kio-q" placeholder="이름 · 좌석 검색" aria-label="학생 검색" autocomplete="off">
+    </div>
+    <div class="tbox" id="scBox"></div>
+    <p class="sms-note">점수를 치고 <b>Enter</b>를 누르면 저장되고 다음 학생으로 넘어가요. 안 본 학생은 [미응시]를 누르거나 <b>x</b>를 치세요 (0점과 달라요). 칸을 비우고 Enter를 누르면 점수가 지워져요.</p>
   </main>
 
   <main id="viewClose" class="hidden">
@@ -989,7 +1028,7 @@ button.hm-n:hover{border-color:#C9CED6}
     const X = S.ex || {};
     return [S.tab, S.floor, S.day, S.hall, S.range, S.range === 'day' ? '' : S.period, S.onlyAbsent, S.q, v('fTeacher'), v('fStatus'),
       S.absMode, S.absP, S.absF, v('absT'), v('absAllDay'), S.smsR, S.smsF, v('smsT'), v('smsOut'), v('kioKind'), v('kioQ'), S.repP, S.repForm, S.repScope,
-      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.sv && [S.sv.f, v('srvT'), v('srvA'), v('srvQ')].join('/'), S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/'), S.pl && [S.pl.month, S.pl.view, S.pl.onlyFilled].join('/')].join('|');
+      X.id, X.room, X.hall, X.view, X.sub, X.mode, X.onlyMiss, X.q, S.sl && [S.sl.range, S.sl.range === 'day' ? '' : S.sl.period, S.sl.hall, S.sl.only, S.sl.q, S.sl.f].join('/'), S.ed && [S.ed.month, S.ed.view, S.ed.hall, S.ed.t, S.ed.q, S.ed.zero].join('/'), S.st && S.st.q, S.sv && [S.sv.f, v('srvT'), v('srvA'), v('srvQ')].join('/'), S.sc && [S.sc.kind, S.sc.no, S.sc.hall, v('scT'), v('scOnly'), v('scPre'), v('scQ')].join('/'), S.dy && S.dy.part, S.du && [S.du.month, S.du.part, S.du.edit].join('/'), S.pl && [S.pl.month, S.pl.view, S.pl.onlyFilled].join('/')].join('|');
   }
   let scrollDepth = 0, lastViewKey = '';
   function keepScroll(fn) {
@@ -1028,6 +1067,7 @@ button.hm-n:hover{border-color:#C9CED6}
     if (S.tab === 'exam') return `${X.room || '전체 고사장'}${X.hall && X.hall !== 'all' ? ' · ' + X.hall : ''} · ${X.view === 'sub' && X.data ? X.data.exam.subjects[X.sub] : '전 과목'}`;
     if (S.tab === 'rep') return `${S.repScope === 'all' ? '전층 ' : ''}${S.repForm ? repFormObj().name + ' ' : ''}인원보고`;
     if (S.tab === 'srv') return '미등원 설문';
+    if (S.tab === 'score') return `${SC_NAME[S.sc.kind]} ${S.sc.no}회${S.sc.hall === 'all' ? '' : ' · ' + S.sc.hall + '관'}`;
     if (S.tab === 'close') return '마감보고';
     if (S.tab === 'letter') return '가정통신문';
     if (S.tab === 'staff') return '선생님 관리';
@@ -1056,7 +1096,7 @@ button.hm-n:hover{border-color:#C9CED6}
     }
     const main = [...document.querySelectorAll('main')].find(m => !m.classList.contains('hidden') && m.offsetParent !== null);
     document.querySelectorAll('main.fitted').forEach(m => { if (m !== main) m.classList.remove('fitted'); });
-    if (!main || !['viewAtt', 'viewAbs', 'viewSrv', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty', 'viewPlan'].includes(main.id)) return;
+    if (!main || !['viewAtt', 'viewAbs', 'viewSrv', 'viewKio', 'viewRep', 'viewStat', 'viewExam', 'viewScore', 'viewSleep', 'viewEdu', 'viewLeft', 'viewStaff', 'viewDiary', 'viewDuty', 'viewPlan'].includes(main.id)) return;
     const els = [...main.querySelectorAll(SCROLLERS)].filter(el => el.offsetParent !== null && !el.parentElement.closest(SCROLLERS));
     if (!els.length) return;
     main.classList.add('fitted');
@@ -1120,12 +1160,13 @@ button.hm-n:hover{border-color:#C9CED6}
   });
   $('logoutBtn').addEventListener('click', async () => {
     const dirty = Object.values(S.dy.drafts || {}).some(d => d.dirty);
+    if (S.sc.q.size && !confirm(`아직 저장되지 않은 점수 ${S.sc.q.size}명이 있어요.\n로그아웃하면 사라져요. 그래도 로그아웃할까요?`)) return;
     if ((dirty || queue.length) && !confirm(`${dirty ? '저장 안 한 업무일지 글' : ''}${dirty && queue.length ? '과 ' : ''}${queue.length ? `인터넷이 끊겨 저장 대기 중인 출결 ${queue.length}칸` : ''}이 있어요.\n로그아웃하면 사라져요. 그래도 로그아웃할까요?`)) return;
     try { await db.auth.signOut({ scope: 'local' }); } catch (e) {}
     try { if (rtCh) { db.removeChannel(rtCh); rtCh = null; } } catch (e) {}
     S.data = null; showLogin();
     // 공용 PC: 앞 선생님이 쓰던 업무일지 글 · 대기 출결 · 탭 자료가 남지 않게 페이지를 새로 열어요 (2026-12-05)
-    queue.length = 0; S.dy.drafts = {};
+    queue.length = 0; S.dy.drafts = {}; S.sc.q.clear();
     location.reload();
   });
 
@@ -1172,7 +1213,10 @@ button.hm-n:hover{border-color:#C9CED6}
   S.perm = null;
   const tabKey = (b) => b.id.slice(3).toLowerCase();          // tabAtt → att
   const LETTER_SUPER_ONLY = true;                             // 가정통신문: 최고 관리자에게만 (모두에게 열 때 false + work_step65.sql 의 work_letter_assert_)
-  function tabAllowed(t) { if (t === 'letter' && LETTER_SUPER_ONLY) return !!S.isSuper; return t === 'staff' ? !!S.isAdmin : (S.isAdmin || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
+  const SCORE_SUPER_ONLY = true;                              // 단어 · 아이젠: 최고 관리자에게만 (열 때 false + work_step71.sql 의 work_score_assert_). false 면 선생님 관리에 탭 체크와 직책 [조교]가 나타남
+  //  조교처럼 점수 탭만 켜진 사람: 홈도 숨기고 바로 점수 화면으로
+  const scoreOnly = () => { const off = !SCORE_SUPER_ONLY && !S.isAdmin && S.perm?.tabs_off || []; return !!off.length && !off.includes('score') && [...$('subNav').querySelectorAll('[data-g]')].map(tabKey).every(k => ['home', 'score', 'letter', 'staff'].includes(k) || off.includes(k)); };
+  function tabAllowed(t) { if (t === 'score' && SCORE_SUPER_ONLY) return !!S.isSuper; if (t === 'home') return !scoreOnly(); if (t === 'letter' && LETTER_SUPER_ONLY) return !!S.isSuper; return t === 'staff' ? !!S.isAdmin : (S.isAdmin || !S.perm || !(S.perm.tabs_off || []).includes(t)); }
   async function loadPerm() {
     try { const { data, error } = await db.rpc('work_my_perm'); if (error) throw error; S.perm = data || null; }
     catch (e) { S.perm = null; }
@@ -1233,6 +1277,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (S.tab === 'abs' && S.absMode === 'sms') loadSms();
       if (S.tab === 'rep') { if (S.repScope === 'all') loadRepAll(); else loadRep(); }
       if (S.tab === 'exam' && S.ex.list) loadExamSheet();
+      if (S.tab === 'score') loadScore(true);
       if (S.tab === 'sleep') loadSleep();
       if (S.tab === 'edu') loadEdu();
       if (S.tab === 'left') loadLeft(true);
@@ -1429,7 +1474,7 @@ button.hm-n:hover{border-color:#C9CED6}
     $('todayBtn').classList.toggle('hidden', isToday());
     $('nextDay').disabled = S.day >= addDays(S.today, 7);
     renderFloors();
-    if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'srv') renderSrv(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'letter') openLetter(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
+    if (S.tab === 'home') renderHome(); else if (S.tab === 'att') { renderControls(); renderKpis(); renderSheet(); } else if (S.tab === 'stat') renderStat(); else if (S.tab === 'abs') renderAbs(); else if (S.tab === 'srv') renderSrv(); else if (S.tab === 'sch') renderSchPick(); else if (S.tab === 'kio') renderKio(); else if (S.tab === 'rep') renderRep(); else if (S.tab === 'exam') renderExam(); else if (S.tab === 'score') renderScore(); else if (S.tab === 'sleep') renderSleep(); else if (S.tab === 'edu') renderEdu(); else if (S.tab === 'left') renderLeft(); else if (S.tab === 'close') renderClose(); else if (S.tab === 'letter') openLetter(); else if (S.tab === 'staff') renderStaff(); else if (S.tab === 'diary') { if (S.dy.day !== S.day) loadDiary(); else renderDiary(); } else if (S.tab === 'duty') renderDuty(); else if (S.tab === 'plan') renderPlan();
   }
   function renderFloors() {
     const fl = myFloors();
@@ -5163,7 +5208,7 @@ button.hm-n:hover{border-color:#C9CED6}
   function setTab(t) {
     if (!tabAllowed(t)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b && tabKey(b) !== t) return b.click(); }
     S.tab = t;
-    [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['srv', 'tabSrv', 'viewSrv'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['letter', 'tabLetter', 'viewLetter'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
+    [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['srv', 'tabSrv', 'viewSrv'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['score', 'tabScore', 'viewScore'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['letter', 'tabLetter', 'viewLetter'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
     });
     // 묶음 메뉴: 지금 탭이 속한 묶음만 세부 메뉴에 보여요
@@ -5526,6 +5571,34 @@ button.hm-n:hover{border-color:#C9CED6}
         { at: '#exMissShare', open: '#exMode [data-xm="miss"]', t: '미응시자 명단', d: '기준 과목을 고르면 미응시자가 나와요. 담임별로 나눠 복사할 수 있어요.' },
         { at: '#exPrint', t: '수험번호 출력', d: '게시용 A3로 뽑아요. 게시한 뒤에는 바로 걷어 주세요.' },
         { at: ['#exNew', '#exEdit', '#exUp'], ok: 'exam', t: '시험 관리', d: '새 시험 만들기, 과목 · 교시 · 연동 설정, 명단 올리기예요. 시험 관리 권한이 있는 선생님에게만 보여요.' },
+      ],
+    },
+    score: {
+      what: '**영어단어 · 아이젠** 시험 점수를 넣는 화면이에요. 시험 본 날짜와 과목을 고르면 학생이 좌석 순서대로 나와요. 저장 버튼 없이 바로 저장돼요.',
+      steps: [
+        '맨 위에서 층과 **시험 본 날짜**를 골라요.',
+        '[영어단어] · [아이젠] 가운데 하나를 고르고 만점을 확인해요. 비어 있으면 적어요.',
+        '점수를 치고 **Enter**를 누르면 다음 학생으로 넘어가요.',
+        '안 본 학생은 [미응시]를 누르거나 x를 쳐요.',
+        '"미입력만"을 켜서 빠진 학생이 없는지 확인해요.',
+      ],
+      faq: [
+        ['만점을 매번 적어야 해요?', '만점이 늘 같으면 "늘 이 만점"을 체크하세요. 다음 시험부터 자동으로 채워져요. 이미 만든 시험의 만점은 안 바뀌어요.'],
+        ['같은 날 두 번 봤어요.', '회차 옆의 **+** 를 누르면 2회가 생겨요. 회차는 모든 층이 같이 써요.'],
+        ['엑셀에 적어 둔 점수가 있어요.', '[한 번에 붙여 넣기]를 누르고 좌석(또는 이름)과 점수를 복사해 붙이면 돼요. 넣기 전에 못 찾은 줄과 바뀌는 점수를 보여 줘요.'],
+        ['이름만 적어서 붙여도 돼요?', '네. 이 층에 같은 이름이 둘 이상이면 **넣지 않고 따로 알려 줘요.** 그 줄은 좌석을 같이 적어 주세요. 다른 층에 같은 이름이 있으면 확인하라고 알려 줘요.'],
+        ['점수를 잘못 넣었어요.', '그 칸에 다시 치면 바뀌어요. 칸을 비우고 Enter를 누르면 지워져요.'],
+        ['미응시와 0점은 달라요?', '네. **미응시는 평균에서 빠지고**, 0점은 들어가요.'],
+        ['"먼저 바꿨어요"라고 나와요.', '다른 선생님이 같은 학생 점수를 먼저 넣은 거예요. 화면에 보이는 것이 그 점수예요. 고쳐야 하면 다시 치면 돼요.'],
+        ['시험을 통째로 지우고 싶어요.', '점수가 없는 시험은 회차 옆 [시험 지우기]로 지워요. 점수가 있는 시험은 관리자만 지울 수 있어요.'],
+      ],
+      tour: [
+        { at: '#scKind', t: '과목', d: '영어단어와 아이젠 가운데 골라요. 마지막에 고른 것을 기억해요.' },
+        { at: ['#scFull', '#scFix'], t: '만점', d: '만점보다 큰 점수는 안 들어가요. 늘 같으면 옆의 체크를 켜 두세요.' },
+        { at: '#scNo', t: '회차', d: '같은 날 여러 번 봤을 때만 **+** 를 눌러요.' },
+        { at: '#scBox .sc-in', t: '점수 칸', d: '숫자를 치고 Enter. 위아래 화살표로도 옮겨 다녀요.' },
+        { at: '#scPaste', t: '붙여 넣기', d: '엑셀이나 시트에 적어 둔 점수를 한 번에 넣어요.' },
+        { at: '#scOnly', t: '미입력만', d: '아직 점수가 없는 학생만 보여요.' },
       ],
     },
     close: {
@@ -6172,7 +6245,7 @@ button.hm-n:hover{border-color:#C9CED6}
   }
   // 기능 권한: 볼 수 있는 탭 + 업무일지 고치기 권한 (관리자는 항상 전부)
   const PERM_TABS = [['출결', [['att', '출결'], ['abs', '미등원'], ['srv', '설문 🔒'], ['stat', '등원 현황']]], ['생활지도', [['sleep', '순찰'], ['edu', '교육점수'], ['kio', '태블릿 기록']]],
-    ['보고 · 시험', [['rep', '인원보고'], ['exam', '모의고사'], ['close', '마감보고 🔒']]], ['관리', [['sch', '스케줄 관리'], ['imp', '단과 관리'], ['left', '퇴원생 🔒']]],
+    ['보고 · 시험', [['rep', '인원보고'], ['exam', '모의고사'], ...(SCORE_SUPER_ONLY ? [] : [['score', '단어 · 아이젠 🔒']]), ['close', '마감보고 🔒']]], ['관리', [['sch', '스케줄 관리'], ['imp', '단과 관리'], ['left', '퇴원생 🔒']]],
     ['업무일지', [['diary', '업무일지'], ['duty', '근무표'], ['plan', '일정']]]];
   const PERM_EDIT = [['notice', '전달사항 쓰기'], ['duty', '근무표 고치기 (현황판 근무/휴무 포함)'], ['plan', '일정 · 세부내용 고치기'], ['lecture', '단과 엑셀 올리기 🔒']];
   const permEditOn = (p, k) => k === 'lecture' ? p.lecture !== false : !!p[k];     // 단과 엑셀은 기본 켬
@@ -6180,10 +6253,11 @@ button.hm-n:hover{border-color:#C9CED6}
     basic: { off: ['close', 'left'], edit: [] },                            // 일반 담임
     lead:  { off: [], edit: ['duty', 'plan', 'lecture'] },                  // 파트장
     vice:  { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 부원장 (모든 탭 + 고치기 전부, 선생님 관리는 관리자만)
+    ta:    { off: PERM_TABS.flatMap(g => g[1].map(t => t[0])).filter(k => k !== 'score'), edit: [] },      // 조교: 단어 · 아이젠 점수만
     all:   { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 전체
   };
   // 직책: 이름 옆에 나오는 표시 (work_staff_job). 고르면 아래 권한 체크도 그 직책에 맞춰 줘요 → [저장]을 눌러야 적용
-  const JOBS = [['', '일반 담임', 'basic'], ['파트장', '파트장', 'lead'], ['부원장', '부원장', 'vice']];
+  const JOBS = [['', '일반 담임', 'basic'], ['파트장', '파트장', 'lead'], ['부원장', '부원장', 'vice'], ...(SCORE_SUPER_ONLY ? [] : [['조교', '조교', 'ta']])];
   function jobSection(x) {
     if (!S.st.job) return '<div class="sh-sec"><div class="h">직책</div><p class="sms-note" style="margin:0;color:var(--late)">직책 SQL(work_step60)을 먼저 실행해 주세요.</p></div>';
     const j = stJob(x), canPerm = !x.admin && S.st.perm;
@@ -6232,7 +6306,7 @@ button.hm-n:hover{border-color:#C9CED6}
         </div></div>
       <div class="meta2" style="font-weight:700">고치기 권한</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px 14px">${PERM_EDIT.map(([k, l]) => `<label class="chk"><input type="checkbox" data-pedit="${k}" ${permEditOn(p, k) ? 'checked' : ''}> ${l}</label>`).join('')}</div>
-      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
+      <p class="sms-note" style="margin:0">체크를 끈 탭은 메뉴에서 사라져요. 🔒 설문${SCORE_SUPER_ONLY ? '' : ' · 단어 · 아이젠'} · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요. 선생님이 화면을 새로 열면 적용돼요.</p>
       <div style="display:flex"><button type="button" class="btn-dark" data-psave style="margin-left:auto">${S.st.job ? '직책 · 권한 저장' : '권한 저장'}</button></div></div>`;
   }
   function permExamShow() { const c = document.querySelector('#smsDlg [data-ptab="exam"]'), box = document.querySelector('#smsDlg .perm-exam'); if (c && box) box.classList.toggle('hidden', !c.checked); }
@@ -6323,6 +6397,264 @@ button.hm-n:hover{border-color:#C9CED6}
     try { const { error } = await db.rpc('work_kiosk_delete', { p_client_id: x.client_id }); if (error) throw error; await loadKio(); }
     catch (err) { b.disabled = false; alert(isNetErr(err) ? '인터넷 연결을 확인해 주세요.' : (err.message || '지우지 못했어요.')); }
   });
+
+  // ---------- 영어단어 · 아이젠 점수 (71단계 work_score_*) ----------
+  //  과목 + 날짜(위쪽) + 회차 = 시험 하나. 칸을 벗어나거나 Enter 를 누르면 저장 줄(SC.q)에 넣고 바로 보내요.
+  //  인터넷이 끊기면 줄에 남겨 두었다가 연결되면 보내요. 다른 선생님이 먼저 바꾼 학생은 덮어쓰지 않고 알려 줘요.
+  //  다시 받을 때 표를 새로 만들지 않고 값만 바꿔요 (치는 중에 칸이 사라지지 않게)
+  const SC_NAME = { word: '영어단어', eisen: '아이젠' };
+  const SC = S.sc = { kind: ls.get('scoreKind', 'word') === 'eisen' ? 'eisen' : 'word', no: 1, add: 0, hall: 'all', pre: null, data: null, key: '', at: 0, err: '', q: new Map(), busy: false, sig: '', bad: {}, clash: {}, full: '' };
+  const scKey = () => [S.day, S.floor, SC.kind].join('|');
+  const scTest = (no = SC.no) => (SC.data?.tests || []).find(t => t.no === no) || null;
+  const scFull = () => { const t = scTest(); return t ? +t.full : SC.full !== '' ? +SC.full : +(SC.data?.full || 0); };      // 0 = 아직 안 정함
+  const scCnt = (t) => Math.max(t.n, Object.keys(t.rows).length);      // 그 시험에 점수가 있는 학생 (모든 층)
+  const scQK = (id) => [S.day, SC.kind, SC.no, id].join('|');
+  const scVal = (id) => { const q = SC.q.get(scQK(id)); return q ? q.v : scTest()?.rows[id]?.[0] ?? null; };      // "85" · "x" · null
+  const scNum = (s) => /^\d{1,4}(\.\d)?$/.test(s) ? String(+s) : null;
+  const scStu = () => S.rows.filter(r => !r.empty && r.status !== '잔여석');
+  const scPre = () => SC.pre ?? !scStu().some(inRoll);            // 재원생이 한 명도 없으면(개강 전) 입학예정도 보여 줌
+  function scBase() { const t = $('scT').value; return scStu().filter(r => (scPre() || inRoll(r)) && (SC.hall === 'all' || r.hall === SC.hall) && (!t || r.teacher === t)); }
+  async function loadScore(quiet) {
+    const key = scKey(); SC.at = Date.now();
+    if (SC.key !== key) { SC.key = key; SC.data = null; SC.err = ''; SC.no = SC.wantNo || 1; SC.wantNo = 0; SC.add = 0; SC.full = ''; SC.bad = {}; SC.clash = {}; quiet = false; }
+    if (!quiet && !SC.data) renderScore();
+    const seq = SC.seq = (SC.seq || 0) + 1;
+    try {
+      const { data, error } = await db.rpc('work_score_load', { p_day: S.day, p_kind: SC.kind, p_ids: scStu().map(r => r.id) });
+      if (error) throw error;
+      if (SC.key !== key || SC.seq !== seq) return;
+      SC.data = data; SC.err = '';
+    } catch (e) {
+      if (SC.key !== key || SC.seq !== seq || (quiet && SC.data)) return;
+      SC.err = /work_score_load/.test(e.message || '') ? '점수 SQL(work_step71)이 아직 실행되지 않았어요.' : isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.');
+    }
+    if (S.tab === 'score') renderScore();
+  }
+  function renderScore() {
+    if (SC.key !== scKey()) { loadScore(); return; }
+    const D = SC.data, stu = scStu(), fut = S.day > S.today;
+    document.querySelectorAll('#scKind [data-sck]').forEach(b => { b.classList.toggle('on', b.dataset.sck === SC.kind); b.setAttribute('aria-pressed', b.dataset.sck === SC.kind); });
+    $('scPre').checked = scPre();
+    const halls = [...new Set(stu.map(r => r.hall))].sort((a, b) => a - b); if (SC.hall !== 'all' && !halls.includes(SC.hall)) SC.hall = 'all';
+    $('scHalls').innerHTML = [['all', '전체'], ...halls.map(h => [h, h + '관'])].map(([v, l]) => `<button type="button" data-sch="${v}" class="${v === SC.hall ? 'on' : ''}" aria-pressed="${v === SC.hall}">${l}</button>`).join('');
+    const setOpts = (el, html, v) => { if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; el.value = v; if (el.selectedIndex < 0) el.selectedIndex = 0; } };
+    const showT = tabAllowed('att'); $('scTBox').classList.toggle('hidden', !showT);       // 점수만 넣는 사람에게는 담임 칸을 안 보여 줌
+    setOpts($('scT'), '<option value="">전체</option>' + [...new Set(stu.map(r => r.teacher).filter(Boolean))].sort().map(t => `<option>${esc(t)}</option>`).join(''), $('scT').value);
+    if (!showT) $('scT').value = '';
+    const msg = SC.err || (!D ? '불러오는 중…' : fut ? '아직 오지 않은 날짜예요. 시험 본 날짜로 바꿔 주세요.' : '');
+    ['scFull', 'scFix', 'scPaste', 'scRecent'].forEach(i => { $(i).disabled = !D || !!SC.err || (fut && i !== 'scRecent'); });
+    if (msg) { SC.sig = ''; $('scKpis').innerHTML = ''; $('scNo').innerHTML = ''; $('scBox').innerHTML = `<div style="padding:24px;color:var(--${SC.err ? 'late' : 'mute'})">${esc(msg)}</div>`; if (!D) return; }
+    // 회차 · 만점
+    const last = Math.max(1, SC.no, SC.add, ...D.tests.map(t => t.no)), t = scTest(), full = scFull();
+    if (!msg) $('scNo').innerHTML = [...Array(last)].map((_, i) => `<button type="button" data-scn="${i + 1}" class="${i + 1 === SC.no ? 'on' : ''}" aria-pressed="${i + 1 === SC.no}">${i + 1}회</button>`).join('') + (last < 9 ? '<button type="button" data-scn="+" title="같은 날 시험을 한 번 더 봤을 때" aria-label="회차 추가">+</button>' : '')
+      + (t && (S.isAdmin || !scCnt(t)) ? '<button type="button" class="link-btn" data-scdel style="border:0;background:none;font-weight:500">시험 지우기</button>' : '');
+    if (document.activeElement !== $('scFull')) $('scFull').value = full || '';
+    $('scFull').classList.toggle('need', !full && !fut);
+    $('scFix').checked = !!full && +D.full === full;
+    setOpts($('scRecent'), '<option value="">고르기</option>' + D.recent.map(r => `<option value="${r.day}|${r.no}">${+r.day.slice(5, 7)}/${+r.day.slice(8)} ${r.no}회 · ${r.n}명</option>`).join(''), '');
+    if (msg) return;
+    // 표: 고른 조건이 바뀔 때만 새로 만들고, 나머지는 칸 값만 바꿈
+    const words = $('scQ').value.trim().toLowerCase().split(/\s+/).filter(Boolean), only = $('scOnly').checked;
+    const sig = JSON.stringify([SC.key, SC.no, SC.hall, $('scT').value, only, scPre(), words, !!full, showT, SC.redo || 0, stu.map(r => [r.id, r.seat, r.name, r.status])]);
+    if (SC.sig !== sig) {
+      SC.sig = sig;
+      const list = scBase().filter(r => (!only || scVal(r.id) === null) && words.every(w => (r.name + ' ' + r.seat).toLowerCase().includes(w)));
+      $('scBox').innerHTML = !list.length ? `<div style="padding:24px;color:var(--mute)">${only && scBase().length ? '미입력 학생이 없어요.' : '보여 줄 학생이 없어요.'}</div>`
+        : `${full ? '' : '<div style="padding:12px 14px;background:#FFFBEB;color:#92400E;font-weight:700">위쪽 만점을 먼저 적어 주세요. 그러면 점수 칸이 열려요.</div>'}
+        <table class="sheet"><thead><tr><th>좌석</th><th>이름</th>${showT ? '<th class="sc-w">담임</th>' : ''}<th>점수</th><th></th><th>입력</th></tr></thead><tbody>${list.map(r => `
+          <tr data-scr="${esc(r.id)}"><td class="num"><b>${esc(r.seat)}</b></td><td><b>${esc(r.name)}</b>${isPre(r) ? '<span class="sc-pre">입학예정</span>' : r.status === '퇴원예정' ? ' <span class="st out">퇴원예정</span>' : ''}</td>${showT ? `<td class="sc-w">${esc(r.teacher)}</td>` : ''}
+          <td><input type="text" inputmode="decimal" class="sc-in" maxlength="6" autocomplete="off" enterkeyhint="next" aria-label="${esc(r.seat)} ${esc(r.name)} 점수" ${full ? '' : 'disabled'}></td>
+          <td><button type="button" class="sc-ab" tabindex="-1" ${full ? '' : 'disabled'}>미응시</button></td><td><span class="sc-st"></span></td></tr>`).join('')}</tbody></table>`;
+    }
+    scPaint();
+  }
+  function scPaint() {         // 칸 값 · 상태 · 위쪽 숫자만 새로
+    const t = scTest(), full = scFull();
+    document.querySelectorAll('#scBox [data-scr]').forEach(tr => {
+      const id = tr.dataset.scr, inp = tr.querySelector('.sc-in'), st = tr.querySelector('.sc-st'), v = scVal(id), bad = SC.bad[scQK(id)], cl = SC.clash[scQK(id)], q = SC.q.get(scQK(id)), row = t?.rows[id];
+      if (bad === undefined && document.activeElement !== inp) inp.value = v === 'x' ? '미응시' : v ?? '';
+      tr.className = bad !== undefined ? 'sc-bad' : v === 'x' ? 'sc-x' : v !== null ? 'sc-has' : '';
+      st.className = 'sc-st' + (bad !== undefined || cl ? ' e' : q ? ' w' : '');
+      st.textContent = bad !== undefined ? bad : cl ? `${cl} 먼저 바꿨어요. 확인해 주세요` : q ? (q.err ? '저장 못 함 · 다시 보내는 중' : '저장 중…') : row ? `${row[1] || ''} · ${scTime(row[2])}` : '';
+    });
+    const base = scBase(), vs = base.map(r => scVal(r.id)), nums = vs.filter(v => v !== null && v !== 'x').map(Number), ab = vs.filter(v => v === 'x').length;
+    const k = (l, v, c, opt) => `<div class="kpi ${opt || ''}"><div class="l">${l}</div><div class="v" style="color:var(--${c || 'ink'})">${v}</div></div>`;
+    $('scKpis').innerHTML = k('대상', `${base.length}명`) + k('점수 입력', `${nums.length}명`, 'ok') + k('미입력', `${base.length - nums.length - ab}명`, base.length - nums.length - ab ? 'late' : 'ink') + k('미응시', `${ab}명`)
+      + k('평균', nums.length ? `${(nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)}<small> / ${full}</small>` : '-');
+  }
+  function scTime(at) { const d = new Date(Date.parse(at) + 9 * 3600e3), day = d.toISOString().slice(0, 10), hm = d.toISOString().slice(11, 16); return day === S.today ? hm : `${+day.slice(5, 7)}/${+day.slice(8)} ${hm}`; }
+  // 칸에 친 글 → 저장 줄. 돌려주는 값: 넘어가도 되는지
+  function scPut(id, raw) {
+    const k = scQK(id), s = String(raw).trim(), full = scFull(); let v = null;
+    if (/^(x|ㅌ|미응시|결시)$/i.test(s)) v = 'x';
+    else if (s !== '') { v = scNum(s); const why = v === null ? '숫자로 적어 주세요' : +v > full ? `만점 ${full}점보다 커요` : ''; if (why) { SC.bad[k] = why; scPaint(); return false; } }
+    const had = SC.bad[k] !== undefined; delete SC.bad[k];
+    if (v === scVal(id)) { if (had) scPaint(); return true; }
+    delete SC.clash[k];
+    const old = SC.q.get(k);
+    SC.q.set(k, { day: S.day, kind: SC.kind, no: SC.no, id, v, full, seen: old ? old.seen : scTest()?.rows[id]?.[0] ?? null, n: (SC.n = (SC.n || 0) + 1) });
+    scPaint(); scFlush(); return true;
+  }
+  async function scMake(day, kind, no, full) {       // 첫 점수를 넣을 때 시험을 만듦
+    const { error } = await db.rpc('work_score_test_set', { p_day: day, p_kind: kind, p_no: no, p_full: full, p_seen: null }); if (error) throw error;
+    if (S.day === day && SC.kind === kind && SC.data && !SC.data.tests.some(t => t.no === no)) { SC.data.tests.push({ no, full, n: 0, rows: {} }); SC.data.tests.sort((a, b) => a.no - b.no); }
+  }
+  async function scFlush() {
+    if (SC.busy || !SC.q.size) return; SC.busy = true;
+    try {
+      while (SC.q.size) {
+        const f = SC.q.values().next().value, same = (x) => x.day === f.day && x.kind === f.kind && x.no === f.no;
+        const batch = [...SC.q.entries()].filter(([, x]) => same(x)).slice(0, 500), here = () => S.day === f.day && SC.kind === f.kind;
+        try {
+          if (!(here() && scTest(f.no))) await scMake(f.day, f.kind, f.no, f.full);
+          const { data, error } = await db.rpc('work_score_save', { p_day: f.day, p_kind: f.kind, p_no: f.no, p_rows: batch.map(([, x]) => ({ id: x.id, v: x.v, seen: x.seen })) });
+          if (error) throw error;
+          SC.seq = (SC.seq || 0) + 1;                // 저장 전에 떠난 불러오기 답은 버림 (방금 넣은 점수가 잠깐 사라지지 않게)
+          const t = here() ? scTest(f.no) : null; let nc = 0;
+          batch.forEach(([k, x]) => {
+            const c = x.id in data.clash, r = c ? data.clash[x.id] : data.saved[x.id], cur = SC.q.get(k);
+            if (t) { if (r) t.rows[x.id] = r; else delete t.rows[x.id]; }
+            if (cur && cur.n !== x.n && !c) cur.seen = r ? r[0] : null;        // 보내는 사이에 또 고침 → 이어서 보냄
+            else SC.q.delete(k);
+            if (c) { nc++; SC.clash[k] = r ? `${r[1]} 선생님이` : '다른 선생님이'; }
+          });
+          setNet(false);
+          if (nc) toast(`${nc}명은 다른 선생님이 먼저 바꿔서 저장하지 않았어요. 빨간 글씨를 확인해 주세요.`, { err: true, ms: 6000 });
+        } catch (e) {
+          if (isNetErr(e)) { setNet(true); batch.forEach(([k]) => { const x = SC.q.get(k); if (x) x.err = true; }); break; }
+          batch.forEach(([k, x]) => { const c = SC.q.get(k); if (c && c.n === x.n) SC.q.delete(k); SC.bad[k] = '저장 안 됨'; });          // 서버가 거절: 줄에서 빼고 알려 줌
+          toast(e.message || '저장하지 못했어요.', { err: true, ms: 6000 });
+          if (here()) loadScore(true);
+          break;
+        }
+        if (S.tab === 'score' && SC.key === scKey() && SC.data) scPaint();
+      }
+    } finally { SC.busy = false; if (S.tab === 'score' && SC.key === scKey() && SC.data) renderScore(); }
+  }
+  setInterval(() => { if (SC.q.size && document.visibilityState === 'visible') scFlush(); }, 15e3);
+  window.addEventListener('online', () => scFlush());
+  window.addEventListener('beforeunload', (e) => { if (SC.q.size) { e.preventDefault(); e.returnValue = ''; } });
+  const scReset = () => { SC.full = ''; SC.bad = {}; SC.clash = {}; renderScore(); };
+  $('tabScore').onclick = () => { setTab('score'); loadScore(true); };
+  $('scKind').onclick = (e) => { const b = e.target.closest('[data-sck]'); if (!b || b.dataset.sck === SC.kind) return; SC.kind = b.dataset.sck; ls.set('scoreKind', SC.kind); loadScore(); };
+  $('scNo').onclick = async (e) => {
+    if (e.target.closest('[data-scdel]')) {
+      const t = scTest(); if (!t || !confirm(`${dayLabel(S.day)} ${SC_NAME[SC.kind]} ${SC.no}회 시험을 지울까요?${scCnt(t) ? `\n모든 층의 점수 ${scCnt(t)}명이 함께 지워지고 되돌릴 수 없어요.` : ''}`)) return;
+      try { const { error } = await db.rpc('work_score_test_delete', { p_day: S.day, p_kind: SC.kind, p_no: SC.no }); if (error) throw error; toast('시험을 지웠어요.'); SC.no = 1; SC.add = 0; SC.full = ''; await loadScore(true); } catch (err) { stErr(err); }
+      return;
+    }
+    const b = e.target.closest('[data-scn]'); if (!b) return;
+    SC.no = b.dataset.scn === '+' ? Math.max(1, SC.no, SC.add, ...SC.data.tests.map(t => t.no)) + 1 : +b.dataset.scn; SC.add = Math.max(SC.add, SC.no); scReset();
+  };
+  $('scHalls').onclick = (e) => { const b = e.target.closest('[data-sch]'); if (!b) return; SC.hall = b.dataset.sch === 'all' ? 'all' : +b.dataset.sch; renderScore(); };
+  $('scT').onchange = () => renderScore(); $('scQ').oninput = () => renderScore();
+  $('scOnly').onchange = () => renderScore(); $('scPre').onchange = (e) => { SC.pre = e.target.checked; renderScore(); };
+  $('scReload').onclick = () => { SC.redo = (SC.redo || 0) + 1; scFlush(); loadScore(); };
+  $('scRecent').onchange = (e) => {
+    const [day, no] = e.target.value.split('|'); e.target.value = ''; if (!day) return;
+    if (day === S.day) { SC.no = +no; return scReset(); }
+    SC.wantNo = +no; S.day = day; S.period = 0; S.absP = null; load();
+  };
+  $('scFull').onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); };
+  $('scFull').onchange = async (e) => {
+    const v = scNum(e.target.value.trim()), t = scTest(), was = scFull();
+    if (v === null || +v <= 0 || +v > 1000) { toast('만점은 1000 이하 숫자로 적어 주세요.', { err: true }); e.target.value = was || ''; return; }
+    if (+v === was) return;
+    if (!t) { SC.full = v; renderScore(); }
+    else {
+      try { const { error } = await db.rpc('work_score_test_set', { p_day: S.day, p_kind: SC.kind, p_no: SC.no, p_full: +v, p_seen: +t.full }); if (error) throw error; t.full = +v; SC.bad = {}; toast(`만점을 ${v}점으로 바꿨어요.`); renderScore(); }
+      catch (err) { stErr(err); e.target.value = was; loadScore(true); return; }
+    }
+    if (!wideMQ.matches) return; const i = document.querySelector('#scBox .sc-in'); if (i && !t) i.focus();
+  };
+  $('scFix').onchange = async (e) => {
+    const on = e.target.checked, full = scFull(); if (on && !full) { e.target.checked = false; return toast('만점을 먼저 적어 주세요.', { err: true }); }
+    try { const { error } = await db.rpc('work_score_full_set', { p_kind: SC.kind, p_full: on ? full : null }); if (error) throw error;
+      if (!on && !scTest()) SC.full = String(full); SC.data.full = on ? full : null; toast(on ? `${SC_NAME[SC.kind]} 만점은 앞으로 ${full}점으로 채워져요.` : '이제 시험마다 만점을 적어요.'); renderScore(); }
+    catch (err) { e.target.checked = !on; stErr(err); }
+  };
+  const scRowOf = (el) => el.closest('[data-scr]');
+  $('scBox').addEventListener('focusin', (e) => { if (e.target.classList.contains('sc-in')) e.target.select(); });
+  $('scBox').addEventListener('change', (e) => { if (e.target.classList.contains('sc-in')) scPut(scRowOf(e.target).dataset.scr, e.target.value); });
+  $('scBox').addEventListener('keydown', (e) => {
+    if (!e.target.classList.contains('sc-in') || e.isComposing && e.key !== 'Enter') return;
+    const step = e.key === 'Enter' ? (e.shiftKey ? -1 : 1) : e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!step) return;
+    e.preventDefault();
+    if (!scPut(scRowOf(e.target).dataset.scr, e.target.value)) return e.target.select();
+    const all = [...document.querySelectorAll('#scBox .sc-in')], n = all[all.indexOf(e.target) + step];
+    if (n) { n.focus({ preventScroll: true }); scRowOf(n).scrollIntoView({ block: 'center' }); } else { e.target.blur(); if (step > 0) toast('마지막 학생이에요.'); }
+  });
+  $('scBox').addEventListener('click', (e) => { const b = e.target.closest('.sc-ab'); if (!b) return; const id = scRowOf(b).dataset.scr; delete SC.bad[scQK(id)]; scPut(id, scVal(id) === 'x' ? '' : 'x'); });
+  $('scBox').addEventListener('paste', (e) => {       // 여러 줄을 칸에 붙이면 붙여 넣기 창으로
+    const s = e.clipboardData?.getData('text') || ''; if (!e.target.classList.contains('sc-in') || !/[\n\t]/.test(s.trim())) return;
+    e.preventDefault(); openScPaste(s);
+  });
+  // ----- 한 번에 붙여 넣기: 한 줄 = 학생 한 명, 맨 뒤 칸 = 점수. 좌석 · 학번 · 이름 가운데 하나로 찾음 -----
+  const scPure = (n) => { const a = String(n).normalize('NFC').replace(/\([^()]*\)/g, '').trim(); return /[가-힣]/.test(a) ? a.replace(/^[^가-힣]+/, '').replace(/[^가-힣]+$/, '') : a; };
+  function scParse(text) {
+    const stu = scStu(), full = scFull(), ok = new Map(), bad = [], byName = []; let blank = 0;
+    text.split(/\r?\n/).forEach((ln, i) => {
+      if (!ln.trim()) return;
+      const c = (ln.includes('\t') ? ln.split('\t') : ln.trim().split(/[\s,]+/)).map(x => x.trim()), s = c.pop(), keys = c.filter(Boolean), no = (why) => bad.push([ln.replace(/\t/g, ' ').trim().slice(0, 40), why]);
+      if (!ok.size && !bad.length && /점수|이름|좌석|학번/.test(ln) && !/\d/.test(ln)) return;       // 머리줄
+      if (s === '') { blank++; return; }
+      if (!keys.length) return no('좌석이나 이름이 없어요');
+      const v = /^(x|미응시|결시)$/i.test(s) ? 'x' : scNum(s.replace(/점$/, ''));
+      if (v === null) return no('맨 뒤 칸이 점수가 아니에요');
+      if (v !== 'x' && +v > full) return no(`만점 ${full}점보다 커요`);
+      const seat = keys.find(k => /^\d-\d+[A-Z]+\d+$/i.test(k)), nm = keys.filter(k => /[가-힣]/.test(k));
+      let r = stu.find(x => keys.includes(x.id)) || (seat && stu.find(x => x.seat === seat.toUpperCase()));
+      if (r) { const n = nm.filter(k => k !== r.teacher && k !== r.status); if (n.length && !n.some(k => scPure(k) === scPure(r.name))) return no(`${r.seat} 좌석은 ${r.name} 학생이에요`); }
+      else if (seat) return no('이 층에 없는 좌석이에요');
+      else {
+        // 이름만 적은 줄: A·B 같은 꼬리까지 적었으면 그 학생. 꼬리 없이 적었는데 같은 이름이 둘 이상이면 넣지 않음 (홍길동 · 홍길동A 도 같은 이름)
+        let m = stu.filter(x => nm.includes(x.name) && x.name !== scPure(x.name)); if (!m.length) m = stu.filter(x => nm.some(k => scPure(k) === scPure(x.name)));
+        if (m.length > 1) return no(`같은 이름이 ${m.length}명이에요 (${m.slice(0, 5).map(x => `${x.seat} ${x.name}`).join(', ')}). 좌석을 같이 적어 주세요`);
+        if (!m.length) return no('이 층에서 못 찾았어요'); r = m[0]; if (!ok.has(r.id)) byName.push(r);
+      }
+      if (ok.has(r.id)) { if (ok.get(r.id).v !== v) no('같은 학생이 두 번 있어요 (앞의 점수를 넣어요)'); return; }
+      ok.set(r.id, { r, v });
+    });
+    const all = [...ok.values()];
+    return { all, bad, blank, byName, over: all.filter(x => { const c = scVal(x.r.id); return c !== null && c !== x.v; }), same: all.filter(x => scVal(x.r.id) === x.v).length };
+  }
+  function openScPaste(text) {
+    if (!scFull()) return toast('만점을 먼저 적어 주세요.', { err: true });
+    const d = $('smsDlg'), key = SC.key, no = SC.no;
+    d.innerHTML = stShell(`${dayLabel(S.day)} · ${S.floor}층 · ${SC.no}회 · 만점 ${scFull()}점`, `${SC_NAME[SC.kind]} 점수 붙여 넣기`, `
+      <div class="sh-sec"><p class="sms-note" style="margin:0">엑셀이나 시트에서 <b>좌석(또는 이름, 학번)</b>부터 <b>점수</b>까지 복사해 붙여 넣으세요. 맨 뒤 칸이 점수예요. 안 본 학생은 "미응시"나 x로 적어요.</p>
+        <textarea id="scTx" rows="9" spellcheck="false" placeholder="4-1A1&#9;홍길동&#9;45&#10;4-1A2&#9;김러셀&#9;미응시" aria-label="붙여 넣을 점수" style="min-height:180px;font-family:monospace"></textarea></div>
+      <div class="sh-sec" id="scPv" aria-live="polite"></div>
+      <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-go disabled>넣기</button></div>`, 620);
+    d.classList.remove('hidden');
+    let P = null, timer = 0; const oth = {}; let othErr = false;          // oth: 이름 → 다른 층에 있는 같은 이름의 좌석들
+    const ask = async (ns) => {
+      try { const { data, error } = await db.rpc('work_score_same_name', { p_floor: S.floor, p_names: ns }); if (error) throw error; ns.forEach(x => { oth[x] = data[x] || []; }); othErr = false; }
+      catch (e) { ns.forEach(x => { oth[x] = []; }); othErr = true; }
+      if ($('scPv')) pv();
+    };
+    const pv = () => {
+      P = scParse($('scTx').value); const go = d.querySelector('[data-go]'), n = P.all.length - P.same;
+      const need = [...new Set(P.byName.map(r => scPure(r.name)))].filter(x => !(x in oth)), dup = P.byName.filter(r => (oth[scPure(r.name)] || []).length);
+      clearTimeout(timer); if (need.length) timer = setTimeout(() => ask(need), 300);
+      go.disabled = !n || need.length > 0; go.textContent = need.length ? '이름 확인 중…' : n ? `${n}명 넣기` : '넣기';
+      $('scPv').innerHTML = !$('scTx').value.trim() ? '' : `<div><b style="color:var(--ok)">찾은 학생 ${P.all.length}명</b>${P.same ? ` · 이미 같은 점수 ${P.same}명` : ''}${P.blank ? ` · 점수가 빈 줄 ${P.blank}개는 건너뛰어요` : ''}</div>
+        ${P.over.length ? `<div style="color:#B45309"><b>이미 있는 점수 ${P.over.length}명이 바뀌어요:</b> ${P.over.slice(0, 5).map(x => `${esc(x.r.name)} ${scVal(x.r.id) === 'x' ? '미응시' : scVal(x.r.id)}→${x.v === 'x' ? '미응시' : x.v}`).join(', ')}${P.over.length > 5 ? ' 외' : ''}</div>` : ''}
+        ${dup.length ? `<div style="color:#B45309"><b>다른 층에도 같은 이름이 있어요 ${dup.length}명.</b> ${S.floor}층 학생이 맞는지 확인해 주세요.<div style="max-height:110px;overflow:auto;font-size:13px">${dup.map(r => `<div>${esc(r.name)} → ${esc(r.seat)}에 넣어요 (다른 층: ${oth[scPure(r.name)].map(esc).join(', ')})</div>`).join('')}</div></div>` : ''}
+        ${othErr && P.byName.length ? '<div style="color:#B45309">다른 층에 같은 이름이 있는지는 확인하지 못했어요.</div>' : ''}
+        ${P.bad.length ? `<div style="color:var(--late)"><b>못 넣는 줄 ${P.bad.length}개</b><div style="max-height:150px;overflow:auto;font-size:13px">${P.bad.map(([l, w]) => `<div>${esc(l)} · ${esc(w)}</div>`).join('')}</div></div>` : ''}`;
+    };
+    $('scTx').value = text || ''; $('scTx').oninput = pv; pv(); $('scTx').focus();
+    d.onclick = (ev) => {
+      if (ev.target.closest('[data-x]') || (ev.target === d && !$('scTx').value.trim())) return stClose();
+      const b = ev.target.closest('[data-go]'); if (!b || b.disabled) return;
+      if (SC.key !== key || SC.no !== no) { stClose(); return toast('그 사이 날짜나 시험이 바뀌었어요. 다시 열어 주세요.', { err: true }); }
+      const list = P.all, n = list.length - P.same, bad = P.bad.length; stClose();
+      SC.busy = true; list.forEach(x => scPut(x.r.id, x.v)); SC.busy = false; scFlush();        // 모아서 한 번에 보냄
+      toast(`${n}명 점수를 넣었어요.${bad ? ` 못 넣은 줄 ${bad}개는 직접 확인해 주세요.` : ''}`, { ms: 5000 });
+    };
+  }
+  $('scPaste').onclick = () => openScPaste('');
 
   // ---------- 미등원 설문 (그날 · 그 층에 들어온 구글 폼 응답 전체) ----------
   //  work_survey_day (46단계, 설문 탭 권한 서버 확인). 지금 출결은 출결 화면(S.rows · S.att)에서 가져와요. 1분마다 새로
@@ -6989,7 +7321,7 @@ button.hm-n:hover{border-color:#C9CED6}
   $('plBody').addEventListener('click', (ev) => { const c = ev.target.closest('[data-pd]'); if (c && S.pl.data) planDayOpen(c.dataset.pd); });
   $('toTop').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   render = keepScroll(render); renderAbs = keepScroll(renderAbs); renderSms = keepScroll(renderSms);
-  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderSrv = keepScroll(renderSrv); renderExam = keepScroll(renderExam); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty); renderPlan = keepScroll(renderPlan); renderHome = keepScroll(renderHome);
+  renderKio = keepScroll(renderKio); renderRep = keepScroll(renderRep); renderStat = keepScroll(renderStat); renderSrv = keepScroll(renderSrv); renderExam = keepScroll(renderExam); renderScore = keepScroll(renderScore); renderSleep = keepScroll(renderSleep); renderEdu = keepScroll(renderEdu); renderLeft = keepScroll(renderLeft); renderClose = keepScroll(renderClose); renderStaff = keepScroll(renderStaff); renderDiary = keepScroll(renderDiary); renderDuty = keepScroll(renderDuty); renderPlan = keepScroll(renderPlan); renderHome = keepScroll(renderHome);
   wideMQ.addEventListener('change', render);
 
   // 20초마다(2분 동안 안 쓰면 10분마다) '바뀐 칸만' 받아 오기 (여러 선생님이 같이 체크해도 맞춰짐, 데이터 전송량 절약)
@@ -7036,6 +7368,7 @@ button.hm-n:hover{border-color:#C9CED6}
       if (S.tab === 'edu' && due(S.ed.at, 60e3)) loadEdu();                                                      // 교육점수
       if (S.tab === 'sleep' && !S.sl.busy && due(S.sl.at, 20e3)) loadSleep();                                    // 순찰: 다른 선생님 기록
       if (S.tab === 'exam' && S.ex.id && !S.ex.busy && due(S.ex.at, 15e3)) loadExamSheet();                      // 모의고사: 다른 선생님 체크
+      if (S.tab === 'score' && !SC.busy && due(SC.at, 30e3)) loadScore(true);                                     // 단어 · 아이젠: 다른 선생님 입력
     }
     if (S.tab === 'close' && due(S.cl.syncAt, 60e3)) pollCloseSync();                                            // 마감보고: 다른 선생님 명렬 갱신 확인
     if (S.tab === 'diary' && due(S.dy.at, 60e3)) loadDiary(true);                                                // 업무일지: 다른 선생님 작성
