@@ -929,7 +929,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     </div>
     <p class="sms-note" id="stNote" style="margin:0"></p>
     <div id="stBody"></div>
-    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, 임시 비밀번호 다시 발급, 사용 중지를 할 수 있어요. <b>직책 · 기능 권한 · 관리자 지정</b>은 최고 관리자만 바꿔요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
+    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, 직책 고르기, 임시 비밀번호 다시 발급, 사용 중지를 할 수 있어요. 직책을 고르면 정해진 기능 권한이 적용돼요. <b>기능 권한 하나씩 고치기 · 관리자 지정</b>은 최고 관리자만 해요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
   </main>
 
   <main id="viewDiary" class="hidden">
@@ -5729,16 +5729,17 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     staff: {
       what: '선생님 **계정과 권한**을 관리하는 화면이에요. 관리자에게만 보여요.',
       steps: [
-        '새 선생님은 [한 명 추가]나 [여러 명 붙여넣기]로 만들어요.',
+        '새 선생님은 [한 명 추가]나 [여러 명 붙여넣기]로 만들고 **직책**을 골라요. 안 고르면 일반 담임이에요.',
         '나온 **임시 비밀번호**를 복사해서 본인에게만 전해요.',
-        ['선생님을 누르고 직책과 기능 권한을 정해요. **정하기 전에는 모든 탭이 보여요.**', 'super'],
+        ['권한을 따로 조정하려면 선생님을 누르고 기능 권한 체크를 바꿔요.', 'super'],
         ['맨 아래 [직책 · 권한 저장]을 눌러야 적용돼요.', 'super'],
         '그만둔 선생님은 [사용 중지]를 해요.',
       ],
       faq: [
         ['임시 비밀번호 창을 닫았어요.', '다시 볼 수 없어요. 그 선생님을 누르고 **임시 비밀번호 다시 발급**을 해 주세요. 첫 로그인 때 새 비밀번호로 바꾸게 돼요.'],
         ['직책을 바꾸면 권한도 바뀌어요?', '직책은 이름표예요. [일반 담임] 같은 버튼을 누르면 아래 권한 체크도 맞춰지지만, **저장해야** 적용돼요. 직접 적은 직책은 표시만 바뀌어요.', 'super'],
-        ['직책이나 권한은 누가 바꿔요?', '**최고 관리자**만 바꿔요. 새 선생님을 추가했으면 최고 관리자에게 권한을 정해 달라고 알려 주세요. **정하기 전에는 모든 탭이 보여요.**'],
+        ['직책이나 권한은 누가 바꿔요?', '관리자는 **일반 담임 · 파트장 · 부원장** 중에서 고를 수 있고, 정해진 권한이 같이 적용돼요. 권한을 하나씩 바꾸는 것과 관리자 지정은 최고 관리자만 해요. 최고 관리자가 따로 조정한 계정은 직책도 최고 관리자만 바꿔요.'],
+        ['직책마다 권한이 어떻게 달라요?', '셋 다 퇴원생만 안 보여요. **일반 담임**은 전달사항 · 근무표 · 일정 고치기와 모의고사 시험 관리가 꺼져 있어요. **파트장**은 전달사항 쓰기만 꺼져 있고, **부원장**은 모두 켜져 있어요.'],
         ['부원장은 관리자예요?', '아니요. 직책만으로는 관리자가 되지 않아요. 필요하면 **최고 관리자**가 관리자로 따로 지정해요.'],
         ['권한을 바꿨는데 그 선생님 화면이 그대로예요.', '켜 둔 화면에는 **10분 안에** 저절로 적용돼요. 바로 보려면 그 선생님이 새로고침(F5)하면 돼요.'],
         ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 선생님 관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.', 'super'],
@@ -5747,9 +5748,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['관리자를 해제할 수 없어요.', '마지막 남은 관리자는 해제하거나 중지할 수 없어요. 본인만 고칠 수 있게 보호된 계정도 있어요.'],
       ],
       tour: [
-        { at: ['#stAdd', '#stBulk'], t: '계정 만들기', d: '여러 명이면 엑셀에서 **아이디 · 이름 · 층** 세 칸을 복사해 붙여 넣어요. 한 번에 60명까지예요.' },
+        { at: ['#stAdd', '#stBulk'], t: '계정 만들기', d: '여러 명이면 엑셀에서 **아이디 · 이름 · 층 · 직책**을 복사해 붙여 넣어요. 한 번에 60명까지예요.' },
         { at: '#stQ', t: '검색', d: '이름, 아이디, 직책, 층으로 찾아요.' },
-        { at: '#stBody [data-lf]', t: '선생님', d: '누르면 이름 · 층, 비밀번호, 사용 중지를 정하는 창이 열려요. 직책과 권한은 최고 관리자만 바꿔요.' },
+        { at: '#stBody [data-lf]', t: '선생님', d: '누르면 이름 · 층, 직책, 비밀번호, 사용 중지를 정하는 창이 열려요.' },
       ],
     },
     diary: {
@@ -6133,7 +6134,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     T.at = Date.now();
     if (!T.list) renderStaff();
     try {
-      const [d, pm, jb] = await Promise.all([staffCall('list'), db.rpc('work_staff_perm_all').then(r => r, () => ({ error: true })), db.rpc('work_staff_job_all').then(r => r, () => ({ error: true }))]);
+      const [d, pm, jb, lk] = await Promise.all([staffCall('list'), db.rpc('work_staff_perm_all').then(r => r, () => ({ error: true })), db.rpc('work_staff_job_all').then(r => r, () => ({ error: true })), S.isSuper ? null : db.rpc('work_staff_role_locked').then(r => r, () => ({ error: true }))]);
+      T.lock = lk && !lk.error ? (lk.data || []) : null;                                             // 다른 관리자가 직책을 못 바꾸는 계정. null = 79단계 SQL 전
       T.list = d.list || []; T.me = d.me || ''; T.err = '';
       T.perm = pm && !pm.error ? Object.fromEntries((pm.data || []).map(p => [p.id, p])) : null;   // null = 40단계 SQL 전
       T.job = jb && !jb.error ? (jb.data || {}) : null;                                              // null = 60단계 SQL 전
@@ -6168,7 +6170,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     return String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean)
       .map(l => (l.includes('\t') ? l.split('\t') : l.includes(',') ? l.split(',') : l.split(/\s+/)).map(c => c.trim()))
       .filter(c => !/아이디|^id$/i.test(c[0] || ''))
-      .map(c => ({ id: (c[0] || '').toLowerCase(), name: c[1] || '', floor: (c[2] || '').replace(/[^0-9]/g, '') }));
+      .map(c => ({ id: (c[0] || '').toLowerCase(), name: c[1] || '', floor: (c[2] || '').replace(/[^0-9]/g, ''), job: c.slice(3).join('') }));
   }
   function stCheck(rows) {
     const have = new Set((S.st.list || []).map(x => x.id)), seen = new Set();
@@ -6179,8 +6181,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       else if (have.has(r.id)) msg = '이미 있는 아이디';
       else if (seen.has(r.id)) msg = '목록 안에 같은 아이디';
       else if (r.floor && !stFloors().includes(+r.floor)) msg = '층은 ' + stFloors().join(' · ');
+      const job = roleKey(r.job); if (!msg && job === undefined) msg = '직책은 일반 담임 · 파트장 · 부원장';
       seen.add(r.id);
-      return { ...r, floor: r.floor ? +r.floor : null, msg };
+      return { ...r, job: job || '', jobTx: job === undefined ? r.job : job || '일반 담임', floor: r.floor ? +r.floor : null, msg };
     });
   }
   function stClose() { const d = $('smsDlg'); d.classList.add('hidden'); d.innerHTML = ''; d.onclick = null; }
@@ -6192,12 +6195,13 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const d = $('smsDlg');
     const floorOpts = `<option value="">층 (선택)</option>${stFloors().map(f => `<option value="${f}" ${f === S.floor ? 'selected' : ''}>${f}층</option>`).join('')}`;
     const input = bulk
-      ? `<div class="sh-sec"><div class="h">엑셀에서 <b>아이디 · 이름 · 층</b> 세 칸을 복사해 붙여 넣으세요 (한 줄에 한 명, 첫 줄 제목은 빼도 돼요)</div>
-          <textarea id="stPaste" style="min-height:180px;font-family:inherit" placeholder="kimss&#9;김선생&#9;4&#10;leess&#9;이선생&#9;3"></textarea></div>
+      ? `<div class="sh-sec"><div class="h"><span>엑셀에서 <b>아이디 · 이름 · 층 · 직책</b>을 복사해 붙여 넣으세요 (한 줄에 한 명). 직책은 일반 담임 · 파트장 · 부원장, 비우면 일반 담임이에요</span></div>
+          <textarea id="stPaste" style="min-height:180px;font-family:inherit" placeholder="kimss&#9;김선생&#9;4&#10;leess&#9;이선생&#9;3&#9;파트장"></textarea></div>
          <div id="stPrev"></div>`
       : `<div class="sh-sec"><div class="h">아이디 (로그인할 때 쓰는 이름, 영문 소문자 · 숫자)</div><input class="sms-in" id="stId" maxlength="30" autocapitalize="off" autocomplete="off" placeholder="예: kimss"></div>
          <div class="sh-sec"><div class="h">이름</div><input class="sms-in" id="stName" maxlength="20" placeholder="예: 김선생"></div>
-         <div class="sh-sec"><div class="h">층 (처음 로그인할 때 보여 줄 층)</div><select class="sms-in" id="stFloor">${floorOpts}</select></div>`;
+         <div class="sh-sec"><div class="h">층 (처음 로그인할 때 보여 줄 층)</div><select class="sms-in" id="stFloor">${floorOpts}</select></div>
+         <div class="sh-sec"><div class="h">직책 (정해진 기능 권한이 같이 적용돼요)</div><div style="display:flex;gap:6px;flex-wrap:wrap">${ROLE3.map(([v, l]) => `<button type="button" class="${v ? 'btn-line' : 'btn-dark'} pl-sm" data-role="${esc(v)}" aria-pressed="${!v}">${l}</button>`).join('')}</div></div>`;
     d.innerHTML = stShell('계정은 바로 만들어지고, 임시 비밀번호가 나와요', bulk ? '선생님 여러 명 추가' : '선생님 한 명 추가', `${input}
       <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-go ${bulk ? 'disabled' : ''}>${bulk ? '만들기' : '만들기'}</button></div>`);
     d.classList.remove('hidden');
@@ -6207,24 +6211,25 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       const good = rows.filter(r => !r.msg).length, b = d.querySelector('[data-go]');
       b.disabled = !good; b.textContent = good ? `${good}명 만들기` : '만들기';
       $('stPrev').innerHTML = rows.length ? `<div class="sh-cap">미리보기 · 만들 수 있는 ${good}명 / 전체 ${rows.length}줄${rows.length > 60 ? ' · 한 번에 60명까지' : ''}</div>
-        <div class="tbox" style="max-height:34vh"><table class="sheet"><thead><tr><th>아이디</th><th>이름</th><th>층</th><th>확인</th></tr></thead><tbody>${rows.map(r => `
-          <tr><td class="num">${esc(r.id)}</td><td>${esc(r.name)}</td><td>${r.floor ? r.floor + '층' : ''}</td><td>${r.msg ? `<span style="color:var(--late)">${esc(r.msg)} · 빼고 만듦</span>` : '<span class="st">좋아요</span>'}</td></tr>`).join('')}</tbody></table></div>` : '';
+        <div class="tbox" style="max-height:34vh"><table class="sheet"><thead><tr><th>아이디</th><th>이름</th><th>층</th><th>직책</th><th>확인</th></tr></thead><tbody>${rows.map(r => `
+          <tr><td class="num">${esc(r.id)}</td><td>${esc(r.name)}</td><td>${r.floor ? r.floor + '층' : ''}</td><td>${esc(r.jobTx)}</td><td>${r.msg ? `<span style="color:var(--late)">${esc(r.msg)} · 빼고 만듦</span>` : '<span class="st">좋아요</span>'}</td></tr>`).join('')}</tbody></table></div>` : '';
     };
     if (bulk) $('stPaste').addEventListener('input', prev);
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      if (ev.target.closest('[data-role]')) return rolePick(ev.target.closest('[data-role]'));
       const b = ev.target.closest('[data-go]'); if (!b || b.disabled) return;
       let send;
       if (bulk) { send = rows.filter(r => !r.msg).slice(0, 60); }
       else {
-        const one = stCheck([{ id: $('stId').value.trim().toLowerCase(), name: $('stName').value.trim(), floor: $('stFloor').value }])[0];
+        const one = stCheck([{ id: $('stId').value.trim().toLowerCase(), name: $('stName').value.trim(), floor: $('stFloor').value, job: d.querySelector('[data-role][aria-pressed="true"]').dataset.role }])[0];
         if (one.msg) return toast(one.msg, { err: true });
         send = [one];
       }
       if (!send.length) return;
       if (bulk && !confirm(`${send.length}명의 계정을 만들까요?`)) return;
       b.disabled = true; b.textContent = '만드는 중…';
-      try { const r = await staffCall('create', { rows: send.map(({ id, name, floor }) => ({ id, name, floor })) }); showStaffPw(r.results || []); loadStaff(true); }
+      try { const r = await staffCall('create', { rows: send.map(({ id, name, floor, job }) => ({ id, name, floor, job })) }); showStaffPw(r.results || []); loadStaff(true); }
       catch (e) { b.disabled = false; b.textContent = '만들기'; stErr(e); }
     };
   }
@@ -6236,7 +6241,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       <p class="sms-note" style="margin:0;color:var(--late)"><b>이 창을 닫으면 비밀번호를 다시 볼 수 없어요.</b> 복사해서 선생님께 따로(개인 메시지로) 전해 주세요. 첫 로그인 때 새 비밀번호로 바꾸게 돼요.</p>
       <div class="tbox" style="max-height:46vh"><table class="sheet"><thead><tr><th>이름</th><th>아이디</th><th>임시 비밀번호</th><th>결과</th></tr></thead><tbody>${results.map(r => `
         <tr><td>${esc(r.name || '')}</td><td class="num">${esc(r.id)}</td><td class="num"><b style="font-size:15px;letter-spacing:.5px">${esc(r.pw || '')}</b></td>
-        <td>${r.ok ? `<span class="st">완료</span>${r.warn ? ` <small class="meta2" title="${esc(r.warn)}">이름 표시 확인 필요</small>` : ''}` : `<span style="color:var(--late)">${esc(r.msg || '실패')}</span>`}</td></tr>`).join('')}</tbody></table></div>
+        <td>${r.ok ? `<span class="st">완료</span>${r.warn ? ` <small class="meta2" title="${esc(r.warn)}">이름 표시 확인 필요</small>` : ''}${r.job !== undefined && !r.role_warn ? ` <small class="meta2">${esc(r.job || '일반 담임')}</small>` : ''}${r.role_warn ? ` <small style="color:var(--late)">권한 확인 필요: ${esc(r.role_warn)}</small>` : ''}` : `<span style="color:var(--late)">${esc(r.msg || '실패')}</span>`}</td></tr>`).join('')}</tbody></table></div>
       <div style="display:flex;gap:8px">${ok.length ? '<button type="button" class="btn-line" data-cp>목록 복사 (엑셀에 붙여넣기)</button>' : ''}<button type="button" class="btn-dark" data-x style="margin-left:auto">다 전했어요 · 닫기</button></div>`);
     d.classList.remove('hidden');
     let copied = !ok.length;
@@ -6275,6 +6280,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     d.classList.remove('hidden');
     d.onclick = async (ev) => {
       if (ev.target === d || ev.target.closest('[data-x]')) return stClose();
+      if (ev.target.closest('[data-role]')) return rolePick(ev.target.closest('[data-role]'));
+      if (ev.target.closest('[data-rsave]')) return roleSave(x, ev.target.closest('[data-rsave]'));
       if (ev.target.closest('[data-job]')) return jobPick(x, ev.target.closest('[data-job]').dataset.job);
       if (ev.target.closest('[data-jsave]')) return jobSave(x, ev.target.closest('[data-jsave]'));
       if (ev.target.closest('[data-preset]')) return permPreset(ev.target.closest('[data-preset]').dataset.preset);
@@ -6313,17 +6320,39 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const PERM_EDIT = [['notice', '전달사항 쓰기'], ['duty', '근무표 고치기 (현황판 근무/휴무 포함)'], ['plan', '일정 · 세부내용 고치기'], ['lecture', '단과 엑셀 올리기 🔒']];
   const permEditOn = (p, k) => k === 'lecture' ? p.lecture !== false : !!p[k];     // 단과 엑셀은 기본 켬
   const PERM_PRESET = {
-    basic: { off: ['close', 'left'], edit: [] },                            // 일반 담임
-    lead:  { off: [], edit: ['duty', 'plan', 'lecture'] },                  // 파트장
-    vice:  { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 부원장 (모든 탭 + 고치기 전부, 선생님 관리는 관리자만)
+    //  ⚠ 아래 세 줄은 서버 work_staff_preset_(79단계)과 같게. 하나를 바꾸면 둘 다 고치기
+    basic: { off: ['left'], edit: ['lecture'] },                            // 일반 담임 (시험 관리도 끔)
+    lead:  { off: ['left'], edit: ['duty', 'plan', 'lecture'] },            // 파트장
+    vice:  { off: ['left'], edit: ['notice', 'duty', 'plan', 'lecture'] },  // 부원장
     ta:    { off: PERM_TABS.flatMap(g => g[1].map(t => t[0])).filter(k => k !== 'score'), edit: [] },      // 조교: 단어 · 아이젠 점수만
     all:   { off: [], edit: ['notice', 'duty', 'plan', 'lecture'] },        // 전체
   };
   // 직책: 이름 옆에 나오는 표시 (work_staff_job). 고르면 아래 권한 체크도 그 직책에 맞춰 줘요 → [저장]을 눌러야 적용
   const JOBS = [['', '일반 담임', 'basic'], ['파트장', '파트장', 'lead'], ['부원장', '부원장', 'vice'], ...(SCORE_SUPER_ONLY ? [] : [['조교', '조교', 'ta']])];
-  //  직책 · 기능 권한 · 관리자 지정/해제는 최고 관리자만 (78단계 SQL · staff-admin 에서도 막음). 다른 관리자는 직책을 보기만
+  //  기능 권한 · 관리자 지정/해제는 최고 관리자만 (78단계 SQL · staff-admin 에서도 막음)
+  const ROLE3 = JOBS.filter(j => ['', '파트장', '부원장'].includes(j[0]));
+  const roleKey = (t) => ({ '': '', '일반담임': '', '담임': '', '파트장': '파트장', '부원장': '부원장' })[String(t || '').replace(/\s+/g, '')];      // 모르는 직책 = undefined
+  function rolePick(b) { b.closest('.sh-sec').querySelectorAll('[data-role]').forEach(o => { const on = o === b; o.classList.toggle('btn-dark', on); o.classList.toggle('btn-line', !on); o.setAttribute('aria-pressed', on); }); }
+  async function roleSave(x, b) {
+    if (b.disabled) return;
+    const on = document.querySelector('#smsDlg [data-role][aria-pressed="true"]'), v = on ? on.dataset.role : '', l = on ? on.textContent : '일반 담임';
+    if (!confirm(`${x.name || x.id} 선생님을 ${l}(으)로 저장할까요?\n${l}에 정해진 기능 권한이 바로 적용돼요.`)) return;
+    b.disabled = true;
+    try {
+      const { error } = await db.rpc('work_staff_role_set', { p_login: x.id, p_job: v }); if (error) throw error;
+      if (S.st.job) { if (v) S.st.job[x.id] = v; else delete S.st.job[x.id]; }
+      toast(`${x.name || x.id} 선생님을 ${l}(으)로 저장했어요. 켜 둔 화면에도 10분 안에 적용돼요.`); renderStaff();
+    } catch (e) { stErr(e); }
+    finally { b.disabled = false; }
+  }
   function jobSection(x) {
-    if (!S.isSuper) return `<div class="sh-sec"><div class="h">직책</div><div>${stJob(x) ? `<span class="tch-b" style="margin:0">${esc(stJob(x))}</span>` : '<span class="meta2">표시 없음</span>'}</div></div>`;
+    if (!S.isSuper) {      // 다른 관리자: 세 직책 중 고르기만. 권한은 서버가 직책대로 넣어요 (79단계). 관리자 계정 · 따로 정해 둔 계정은 보기만
+      const j = stJob(x), can = !x.admin && S.st.lock && !S.st.lock.includes(x.id);
+      if (!can) return `<div class="sh-sec"><div class="h">직책</div><div>${j ? `<span class="tch-b" style="margin:0">${esc(j)}</span>` : `<span class="meta2">${x.admin ? '표시 없음' : '일반 담임'}</span>`}</div>${!x.admin && S.st.lock ? '<p class="sms-note" style="margin:0">권한을 따로 정해 둔 계정이라 최고 관리자만 바꿀 수 있어요.</p>' : ''}</div>`;
+      return `<div class="sh-sec"><div class="h">직책</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${ROLE3.map(([v, l]) => `<button type="button" class="${v === j ? 'btn-dark' : 'btn-line'} pl-sm" data-role="${esc(v)}" aria-pressed="${v === j}">${l}</button>`).join('')}
+        <button type="button" class="btn-dark" data-rsave style="margin-left:auto">직책 저장</button></div>
+        <p class="sms-note" style="margin:0">저장하면 그 직책에 정해진 기능 권한이 바로 적용돼요.</p></div>`;
+    }
     if (!S.st.job) return '<div class="sh-sec"><div class="h">직책</div><p class="sms-note" style="margin:0;color:var(--late)">직책 SQL(work_step60)을 먼저 실행해 주세요.</p></div>';
     const j = stJob(x), canPerm = permForm(x);
     return `<div class="sh-sec"><div class="h">직책 (이름 옆에 나와요)</div>
