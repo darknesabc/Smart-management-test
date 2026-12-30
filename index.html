@@ -929,7 +929,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     </div>
     <p class="sms-note" id="stNote" style="margin:0"></p>
     <div id="stBody"></div>
-    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, <b>직책</b>, 임시 비밀번호 다시 발급, 관리자 지정 · 해제, 사용 중지, <b>기능 권한(볼 수 있는 탭 · 업무일지 고치기)</b>을 정할 수 있어요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
+    <p class="sms-note">관리자에게만 보이는 메뉴예요. 선생님을 누르면 이름 · 층 고치기, 임시 비밀번호 다시 발급, 사용 중지를 할 수 있어요. <b>직책 · 기능 권한 · 관리자 지정</b>은 최고 관리자만 바꿔요. 마지막 관리자는 해제 · 사용 중지할 수 없어요.</p>
   </main>
 
   <main id="viewDiary" class="hidden">
@@ -5731,14 +5731,15 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       steps: [
         '새 선생님은 [한 명 추가]나 [여러 명 붙여넣기]로 만들어요.',
         '나온 **임시 비밀번호**를 복사해서 본인에게만 전해요.',
-        '선생님을 누르고 직책과 기능 권한을 정해요.',
-        '맨 아래 [직책 · 권한 저장]을 눌러야 적용돼요.',
+        ['선생님을 누르고 직책과 기능 권한을 정해요. **정하기 전에는 모든 탭이 보여요.**', 'super'],
+        ['맨 아래 [직책 · 권한 저장]을 눌러야 적용돼요.', 'super'],
         '그만둔 선생님은 [사용 중지]를 해요.',
       ],
       faq: [
         ['임시 비밀번호 창을 닫았어요.', '다시 볼 수 없어요. 그 선생님을 누르고 **임시 비밀번호 다시 발급**을 해 주세요. 첫 로그인 때 새 비밀번호로 바꾸게 돼요.'],
-        ['직책을 바꾸면 권한도 바뀌어요?', '직책은 이름표예요. [일반 담임] 같은 버튼을 누르면 아래 권한 체크도 맞춰지지만, **저장해야** 적용돼요. 직접 적은 직책은 표시만 바뀌어요.'],
-        ['부원장은 관리자예요?', '아니요. 직책만으로는 관리자가 되지 않아요. 필요하면 **관리자 지정**을 따로 해 주세요.'],
+        ['직책을 바꾸면 권한도 바뀌어요?', '직책은 이름표예요. [일반 담임] 같은 버튼을 누르면 아래 권한 체크도 맞춰지지만, **저장해야** 적용돼요. 직접 적은 직책은 표시만 바뀌어요.', 'super'],
+        ['직책이나 권한은 누가 바꿔요?', '**최고 관리자**만 바꿔요. 새 선생님을 추가했으면 최고 관리자에게 권한을 정해 달라고 알려 주세요. **정하기 전에는 모든 탭이 보여요.**'],
+        ['부원장은 관리자예요?', '아니요. 직책만으로는 관리자가 되지 않아요. 필요하면 **최고 관리자**가 관리자로 따로 지정해요.'],
         ['권한을 바꿨는데 그 선생님 화면이 그대로예요.', '켜 둔 화면에는 **10분 안에** 저절로 적용돼요. 바로 보려면 그 선생님이 새로고침(F5)하면 돼요.'],
         ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 선생님 관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.', 'super'],
         ['탭을 끄면 어떻게 돼요?', '그 선생님 메뉴와 이 설명 목록에서 사라져요. 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요.'],
@@ -5748,7 +5749,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       tour: [
         { at: ['#stAdd', '#stBulk'], t: '계정 만들기', d: '여러 명이면 엑셀에서 **아이디 · 이름 · 층** 세 칸을 복사해 붙여 넣어요. 한 번에 60명까지예요.' },
         { at: '#stQ', t: '검색', d: '이름, 아이디, 직책, 층으로 찾아요.' },
-        { at: '#stBody [data-lf]', t: '선생님', d: '누르면 이름 · 층, 직책, 권한, 비밀번호, 사용 중지를 정하는 창이 열려요.' },
+        { at: '#stBody [data-lf]', t: '선생님', d: '누르면 이름 · 층, 비밀번호, 사용 중지를 정하는 창이 열려요. 직책과 권한은 최고 관리자만 바꿔요.' },
       ],
     },
     diary: {
@@ -6144,7 +6145,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const stJob = (x) => (S.st.job && S.st.job[x.id]) || '';
   const stJobTag = (x) => stJob(x) ? ` <span class="tch-b" style="margin:0 0 0 4px">${esc(stJob(x))}</span>` : '';
   function stBadges(x) {
-    const lim = !!(S.isSuper && x.admin && !x.super && S.st.perm && S.st.perm[x.id]?.admin_limit), p = (!x.admin || lim) && S.st.perm && S.st.perm[x.id];
+    const lim = !!(S.isSuper && x.admin && !x.super && S.st.perm && S.st.perm[x.id]?.admin_limit), p = S.isSuper && (!x.admin || lim) && S.st.perm && S.st.perm[x.id];      // 권한 표시는 최고 관리자에게만, 다른 관리자는 계정 상태만
     return `${x.admin ? `<span class="tch-b" style="margin:0 4px 0 0">${x.super ? '최고 관리자' : '관리자'}</span>` : ''}${lim ? '<span class="tch-b ext" style="margin:0 4px 0 0">일부 권한 뺌</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && !lim && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && p.lecture === false ? '<span class="tch-b ext" style="margin:0 4px 0 0">단과 엑셀 끔</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
   }
   function renderStaff() {
@@ -6264,7 +6265,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <button type="button" class="btn-line" data-a="update">저장</button></div></div>
       <div class="sh-sec"><div class="h">계정</div><div style="display:flex;gap:8px;flex-wrap:wrap">
         ${x.super ? '<p class="sms-note" style="margin:0">최고 관리자는 해제 · 사용 중지 · 삭제할 수 없어요. 비밀번호는 위쪽 [비밀번호] 버튼으로 바꿔 주세요.</p>' : `<button type="button" class="btn-line" data-a="reset">임시 비밀번호 다시 발급</button>
-        <button type="button" class="btn-line" data-a="admin">${x.admin ? '관리자 해제' : '관리자로 지정'}</button>`}
+        ${S.isSuper ? `<button type="button" class="btn-line" data-a="admin">${x.admin ? '관리자 해제' : '관리자로 지정'}</button>` : ''}`}
         ${mine ? '' : `<button type="button" class="btn-line" data-a="${x.disabled ? 'enable' : 'disable'}" style="${x.disabled ? '' : 'color:var(--late)'}">${x.disabled ? '사용 중지 해제' : '사용 중지'}</button>`}
         ${!mine && x.disabled ? '<button type="button" class="btn-line" data-a="delete" style="color:var(--late);border-color:#FCA5A5">계정 삭제</button>' : ''}</div>
         <p class="sms-note" style="margin:0">사용 중지하면 그 계정은 로그인이 막혀요(이미 열린 화면도 서버에서 바로 막히고, 10분 안에 로그인 화면으로 돌아가요). 기록은 그대로 남고, 언제든 해제할 수 있어요.${mine ? '' : ' <b>삭제</b>는 사용 중지한 계정에만 나오고, 되돌릴 수 없어요. 예전 기록에 남은 이름은 지워지지 않아요.'}</p></div>
@@ -6320,7 +6321,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   };
   // 직책: 이름 옆에 나오는 표시 (work_staff_job). 고르면 아래 권한 체크도 그 직책에 맞춰 줘요 → [저장]을 눌러야 적용
   const JOBS = [['', '일반 담임', 'basic'], ['파트장', '파트장', 'lead'], ['부원장', '부원장', 'vice'], ...(SCORE_SUPER_ONLY ? [] : [['조교', '조교', 'ta']])];
+  //  직책 · 기능 권한 · 관리자 지정/해제는 최고 관리자만 (78단계 SQL · staff-admin 에서도 막음). 다른 관리자는 직책을 보기만
   function jobSection(x) {
+    if (!S.isSuper) return `<div class="sh-sec"><div class="h">직책</div><div>${stJob(x) ? `<span class="tch-b" style="margin:0">${esc(stJob(x))}</span>` : '<span class="meta2">표시 없음</span>'}</div></div>`;
     if (!S.st.job) return '<div class="sh-sec"><div class="h">직책</div><p class="sms-note" style="margin:0;color:var(--late)">직책 SQL(work_step60)을 먼저 실행해 주세요.</p></div>';
     const j = stJob(x), canPerm = permForm(x);
     return `<div class="sh-sec"><div class="h">직책 (이름 옆에 나와요)</div>
@@ -6355,8 +6358,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     finally { b.disabled = false; }
   }
   // 권한 체크를 고칠 수 있는 계정인지: 일반 선생님, 또는 (최고 관리자가 볼 때) 다른 관리자
-  const permForm = (x) => !!S.st.perm && (!x.admin || (S.isSuper && !x.super && !!S.perm && 'limited' in S.perm));
+  const permForm = (x) => !!S.st.perm && S.isSuper && (!x.admin || (!x.super && !!S.perm && 'limited' in S.perm));
   function permSection(x) {
+    if (!S.isSuper) return '';
     if (x.admin && !permForm(x)) {
       // 다른 관리자에게는 깔끔하게 '관리자'만. 뺀 권한은 최고 관리자만 봄 (서버도 77단계부터 안 보냄)
       const need = S.isSuper && !x.super ? ' <span class="meta2">권한을 빼려면 SQL 75단계(work_step75)를 먼저 실행해 주세요.</span>' : '';
