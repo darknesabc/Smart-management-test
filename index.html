@@ -5740,7 +5740,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['직책을 바꾸면 권한도 바뀌어요?', '직책은 이름표예요. [일반 담임] 같은 버튼을 누르면 아래 권한 체크도 맞춰지지만, **저장해야** 적용돼요. 직접 적은 직책은 표시만 바뀌어요.'],
         ['부원장은 관리자예요?', '아니요. 직책만으로는 관리자가 되지 않아요. 필요하면 **관리자 지정**을 따로 해 주세요.'],
         ['권한을 바꿨는데 그 선생님 화면이 그대로예요.', '켜 둔 화면에는 **10분 안에** 저절로 적용돼요. 바로 보려면 그 선생님이 새로고침(F5)하면 돼요.'],
-        ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 선생님 관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.'],
+        ['관리자도 권한을 뺄 수 있어요?', '**최고 관리자**가 그 관리자를 누르고 권한 체크를 끄면 돼요. 선생님 관리 · 명단 설정까지 막으려면 관리자를 해제해 주세요.', 'super'],
         ['탭을 끄면 어떻게 돼요?', '그 선생님 메뉴와 이 설명 목록에서 사라져요. 설문 · 마감보고 · 퇴원생 · 단과 엑셀은 서버에서도 막아요.'],
         ['사용 중지와 삭제는 뭐가 달라요?', '**사용 중지**는 언제든 풀 수 있어요. **삭제**는 중지한 계정만 할 수 있고 되돌릴 수 없어요.'],
         ['관리자를 해제할 수 없어요.', '마지막 남은 관리자는 해제하거나 중지할 수 없어요. 최고 관리자 계정은 본인만 고칠 수 있어요.'],
@@ -5832,7 +5832,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   };
   const HP = { open: false, key: '', tour: null };
   const hpCan = (k) => permFull() || !!(S.perm && S.perm[k]);
-  const HP_OK = { admin: () => S.isAdmin, exam: () => exPerm().admin, examCheck: () => exPerm().check, lecture: () => permFull() || !S.perm || S.perm.lecture !== false,
+  const HP_OK = { admin: () => S.isAdmin, super: () => S.isSuper, exam: () => exPerm().admin, examCheck: () => exPerm().check, lecture: () => permFull() || !S.perm || S.perm.lecture !== false,
     notice: () => hpCan('notice'), duty: () => hpCan('duty'), plan: () => hpCan('plan'), noduty: () => !hpCan('duty'), noplan: () => !hpCan('plan') };
   const hpOk = (k) => !k || HP_OK[k]();
   const hpTxt = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[([^\]]+)\]/g, '<span class="hp-k">$1</span>');
@@ -6144,7 +6144,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const stJob = (x) => (S.st.job && S.st.job[x.id]) || '';
   const stJobTag = (x) => stJob(x) ? ` <span class="tch-b" style="margin:0 0 0 4px">${esc(stJob(x))}</span>` : '';
   function stBadges(x) {
-    const lim = !!(x.admin && !x.super && S.st.perm && S.st.perm[x.id]?.admin_limit), p = (!x.admin || lim) && S.st.perm && S.st.perm[x.id];
+    const lim = !!(S.isSuper && x.admin && !x.super && S.st.perm && S.st.perm[x.id]?.admin_limit), p = (!x.admin || lim) && S.st.perm && S.st.perm[x.id];
     return `${x.admin ? `<span class="tch-b" style="margin:0 4px 0 0">${x.super ? '최고 관리자' : '관리자'}</span>` : ''}${lim ? '<span class="tch-b ext" style="margin:0 4px 0 0">일부 권한 뺌</span>' : ''}${p && (p.tabs_off || []).length ? `<span class="tch-b ext" style="margin:0 4px 0 0">탭 ${p.tabs_off.length}개 숨김</span>` : ''}${p && !lim && (p.notice || p.duty || p.plan) ? '<span class="tch-b" style="margin:0 4px 0 0">고치기 권한</span>' : ''}${p && p.lecture === false ? '<span class="tch-b ext" style="margin:0 4px 0 0">단과 엑셀 끔</span>' : ''}${p && !(p.tabs_off || []).includes('exam') && (p.exam_scope && p.exam_scope !== 'all' || p.exam_check === false) ? `<span class="tch-b ext" style="margin:0 4px 0 0">모의고사 ${p.exam_scope === 'ext' ? '외부생만' : p.exam_scope === 'in' ? '재원생만' : ''}${p.exam_check === false ? ' 보기만' : ''}</span>` : ''}${x.disabled ? '<span class="st out">사용 중지</span>' : x.must_change ? '<span class="st empty">임시 비밀번호</span>' : '<span class="st">사용 중</span>'}`;
   }
   function renderStaff() {
@@ -6358,10 +6358,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const permForm = (x) => !!S.st.perm && (!x.admin || (S.isSuper && !x.super && !!S.perm && 'limited' in S.perm));
   function permSection(x) {
     if (x.admin && !permForm(x)) {
-      const l = S.st.perm && S.st.perm[x.id], off = !x.super && l && l.admin_limit ? l : null;
-      const names = off ? [...PERM_TABS.flatMap(g => g[1]).filter(([k]) => (off.tabs_off || []).includes(k)), ...PERM_EDIT.filter(([k]) => !permEditOn(off, k))].map(t => t[1].replace(' 🔒', '')) : [];
-      if (off && !(off.tabs_off || []).includes('exam') && ((off.exam_scope || 'all') !== 'all' || off.exam_check === false || off.exam_admin === false)) names.push('모의고사 일부');
-      return `<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0">${x.super ? '최고 관리자는 항상 모든 기능을 쓸 수 있어요.' : off ? '뺀 권한: ' + esc(names.join(' · ')) + '.' : '모든 기능을 쓸 수 있어요.'}${x.super ? '' : S.isSuper ? ' 관리자의 권한을 빼려면 SQL 75단계(work_step75)를 먼저 실행해 주세요.' : ' 관리자의 권한은 최고 관리자만 바꿀 수 있어요.'}</p></div>`;
+      // 다른 관리자에게는 깔끔하게 '관리자'만. 뺀 권한은 최고 관리자만 봄 (서버도 77단계부터 안 보냄)
+      const need = S.isSuper && !x.super ? ' <span class="meta2">권한을 빼려면 SQL 75단계(work_step75)를 먼저 실행해 주세요.</span>' : '';
+      return `<div class="sh-sec"><div class="h">기능 권한</div><div><span class="tch-b" style="margin:0">${x.super ? '최고 관리자' : '관리자'}</span>${need}</div></div>`;
     }
     if (!S.st.perm) return '<div class="sh-sec"><div class="h">기능 권한</div><p class="sms-note" style="margin:0;color:var(--late)">권한 SQL(work_step40)을 먼저 실행해 주세요.</p></div>';
     const row = S.st.perm[x.id];
