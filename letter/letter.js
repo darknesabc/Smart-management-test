@@ -214,7 +214,7 @@ window.RLLetter = (function () {
     busy('');
   }
 
-  // ---------- 차주 일정표 ----------
+  // ---------- 월간 일정표 ----------
   //  한 줄 = 일정 하나. "1월 12일 화요일 14시 설명회 연사 : 홍길동 장소 : 203호" → 날짜 · 시간 · 내용 · 연사 · 장소로 나눔. 안 맞는 줄은 그대로 한 줄로 (빠지지 않음)
   const PLAN_MAX = 8, DOW = '일월화수목금토';
   function planRows(text, mon) {
@@ -432,13 +432,13 @@ window.RLLetter = (function () {
   async function ready(list, p2, word = '만들까요') {
     const no = (t) => { X.toast(t, { err: true }); return false; };
     if (!list.length) return no('고른 학생이 없어요.');
-    if (L.dirty) return no('주 이름 · 차주 일정을 먼저 저장해 주세요.');
+    if (L.dirty) return no('주 이름 · 월간 일정을 먼저 저장해 주세요.');
     try { await flushNotes(); if (!p2) await freshScores(); } catch (e) { fail(e); return false; }
     if (!L.data.form.full && L.data.form.fresh && !L.board) return no(L.pubErr || '처음 받는 학생을 확인하고 있어요. 잠시 뒤 다시 눌러 주세요.');
     if (p2) return true;
     const all3 = list.filter(full), miss = [[all3.filter(s => !photoOf(s)).length, '학생 사진'], [all3.filter(s => !(L.halls[s.hall] || {}).whole).length, '전체사진'], [!noNote() && list.filter(s => !s.n1 && !s.n2).length, '한 줄 평가'], [all3.filter(s => !L.scans.has(s.id)).length, '2쪽 스캔본']].filter(x => x[0]);
     if (L.avgBusy) return no('반별 평균을 계산하고 있어요. 끝난 뒤 다시 눌러 주세요.');
-    if (!L.data.avg) miss.push([list.length, '반별 평균']); if (!L.data.week.plan) miss.push([list.length, '차주 일정']); const nm = list.filter(scMiss).length; if (nm) miss.push([nm, '영어단어 빠진 점수 (그 시험은 빼고 계산해요)']);
+    if (!L.data.avg) miss.push([list.length, '반별 평균']); if (!L.data.week.plan) miss.push([list.length, '월간 일정']); const nm = list.filter(scMiss).length; if (nm) miss.push([nm, '영어단어 빠진 점수 (그 시험은 빼고 계산해요)']);
     return !miss.length || confirm(`아직 빈 곳이 있어요.\n${miss.map(([n, t]) => `· ${t}: ${n}명`).join('\n')}\n\n이대로 ${word}?`);
   }
   //  학년 체크: 체크한 학년만. 학년을 못 찾은 학생('')은 빼고 화면에 알림, '학년 모름'을 체크하면 들어감
@@ -682,7 +682,7 @@ window.RLLetter = (function () {
         <p class="meta2">${F.off ? 'work_step69.sql 을 실행하면 고를 수 있어요.' : '고르면 바로 저장되고, 다음 주도 이대로 이어져요. 미리보기 · PDF · 학부모 페이지에 똑같이 들어가요.'}</p>
         ${fresh.length ? `<div class="lt-r"><b>${L.floor}층에서 처음 받는 학생 ${fresh.length}명은 1~3쪽이에요.</b><label class="chk"><input type="checkbox" data-only ${L.only ? 'checked' : ''} ${dis}> 이 학생만 보기</label><button type="button" class="lt-s" data-a="allp3">모두 3쪽만으로</button></div>` : ''}
         <label class="ctl">주 이름 <input class="sms-in" id="ltLabel" maxlength="20" value="${E(D.week.label)}" placeholder="${weekName(L.mon)}" style="width:150px;height:38px"></label>
-        <label class="meta2" for="ltPlan">차주 일정표 (8줄까지, 모든 학생에게 똑같이 들어가요). 한 줄에 일정 하나씩 쓰면 표로 나눠져요.</label><textarea class="sms-in" id="ltPlan" maxlength="1000" rows="5" placeholder="1월 12일 화요일 14시 입시 설명회 연사 : 홍길동 장소 : 203호" style="width:100%;height:auto;padding:10px">${E(D.week.plan)}</textarea><div data-plan>${planView(L.draft ? L.draft[1] : D.week.plan)}</div>
+        <label class="meta2" for="ltPlan">월간 일정표 (8줄까지, 모든 학생에게 똑같이 들어가요). 한 줄에 일정 하나씩 쓰면 표로 나눠져요.</label><textarea class="sms-in" id="ltPlan" maxlength="1000" rows="5" placeholder="1월 12일 화요일 14시 입시 설명회 연사 : 홍길동 장소 : 203호" style="width:100%;height:auto;padding:10px">${E(D.week.plan)}</textarea><div data-plan>${planView(L.draft ? L.draft[1] : D.week.plan)}</div>
         <div class="lt-r"><span class="meta2" data-avg>${avgText()}</span><button type="button" class="btn-dark" data-a="week" style="margin-left:auto">저장</button></div></section>
       ${A ? `<section class="panel"><h2>2. 사진</h2>
         <p class="sms-note">관을 고르고 좌석 순서대로 찍은 사진을 한꺼번에 넣어요. 결석한 학생은 아래 표에서 [사진 없음]을 누르면 뒤 사진이 한 칸씩 밀려요.<br>사진은 [올리기] 전까지 서버에 올라가지 않아요. 새로고침하면 사라지니 [짝지은 사진 내려받기]로 보관해 두세요. 그 파일을 다시 넣으면 자동으로 짝지어져요.</p>
@@ -718,7 +718,7 @@ window.RLLetter = (function () {
       busy(''); X.modal(`${s.seat} · ${label()}`, `${nameOf(s.name)} 미리보기`, `<div class="lt-pv">${u.map((x, i) => `<img src="${x}" alt="통신문 ${i + 1}번째 장">`).join('')}</div><button type="button" class="btn-line" data-x style="align-self:flex-end">닫기</button>`, 1500);
     } catch (e) { busy(''); fail(e); }
   }
-  const okLeave = () => !L.dirty || confirm('저장 안 한 주 이름 · 차주 일정이 있어요. 버리고 옮길까요?');
+  const okLeave = () => !L.dirty || confirm('저장 안 한 주 이름 · 월간 일정이 있어요. 버리고 옮길까요?');
   const dropDraft = () => { L.dirty = false; L.draft = null; };
   function clearScans() { L.scans.clear(); L.loose = []; }
   async function go(n) {
