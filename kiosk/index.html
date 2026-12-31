@@ -21,70 +21,105 @@ button{cursor:pointer;touch-action:manipulation}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
 #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
-.login-box{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 24px;display:flex;flex-direction:column;gap:12px}
+.login-box{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 24px;display:grid;grid-gap:12px;gap:12px}
 .login-box h1{margin:0;font-size:22px}
 .login-box p{margin:0 0 6px;color:var(--sub);font-size:14px;line-height:1.5}
-.field{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--sub);font-weight:600}
+.field{display:grid;grid-gap:6px;gap:6px;font-size:14px;color:var(--sub);font-weight:600}
 .field input{height:50px;border:1px solid #D5D9E0;border-radius:10px;padding:0 12px;font-size:16px;color:var(--ink);font-weight:400}
 .btn-primary{height:52px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;font-size:17px}
 .btn-primary:disabled{opacity:.35}
 .msg-err{color:var(--bad);font-size:14px;min-height:18px}
 
-header.top{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
-.top-in{display:flex;align-items:center;gap:12px;padding:10px 18px;max-width:1280px;margin:0 auto}
-.brand{font-weight:800;font-size:19px;display:flex;align-items:center;gap:8px;white-space:nowrap}
-.brand select{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-weight:700;background:#fff}
-.clock{margin-left:auto;display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums;color:var(--sub);font-weight:600}
+/* 한 화면 배치: 높이는 fit() 이 --vh 와 d0~d5(단계가 클수록 촘촘)로 맞춤. 오래된 아이패드 때문에 flex gap · inset 은 쓰지 않음 */
+html,body{overscroll-behavior:none}
+#app{--bh:56px;--ch:58px;--cw:170px;--pad:16px;--gp:12px;--go:64px;--fs:18px;--lh:132px;display:flex;flex-direction:column;height:100vh;height:var(--vh,100vh);overflow:hidden}
+#app.d1{--bh:52px;--ch:52px;--cw:160px;--pad:13px;--gp:10px;--go:60px}
+#app.d2{--bh:48px;--ch:48px;--cw:150px;--pad:11px;--gp:9px;--go:56px;--fs:17px;--lh:120px}
+#app.d3{--bh:44px;--ch:46px;--cw:150px;--pad:9px;--gp:8px;--go:52px;--fs:16px;--lh:108px}
+#app.d4{--bh:41px;--ch:43px;--cw:140px;--pad:8px;--gp:7px;--go:48px;--fs:16px;--lh:104px}
+#app.d5{--bh:38px;--ch:40px;--cw:130px;--pad:6px;--gp:5px;--go:44px;--fs:15px;--lh:96px}
+#app.tall{height:auto;min-height:var(--vh,100vh);overflow:visible}
+
+header.top{background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
+.top-in{display:flex;align-items:center;padding:8px 18px;max-width:1280px;margin:0 auto}
+.brand{font-weight:800;font-size:19px;display:flex;align-items:center;white-space:nowrap}
+.brand select{height:36px;margin-left:8px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-weight:700;background:#fff}
+.clock{margin-left:auto;display:flex;align-items:center;font-variant-numeric:tabular-nums;color:var(--sub);font-weight:600}
+.clock > * + *{margin-left:8px}
 .clock .pp{background:var(--okSoft);color:var(--ok);border-radius:999px;padding:4px 10px;font-size:14px;font-weight:700}
 .link-btn{border:0;background:none;color:var(--mute);font-size:13px;text-decoration:underline;padding:4px}
-#net{background:var(--warnSoft);color:var(--warn);text-align:center;font-weight:600;font-size:14px;padding:8px}
+#net{background:var(--warnSoft);color:var(--warn);text-align:center;font-weight:600;font-size:14px;padding:6px 8px}
 
-main{max-width:1280px;margin:0 auto;padding:16px 18px 40px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
-@media (max-width:980px){ main{grid-template-columns:1fr} }
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
-.step{display:flex;align-items:baseline;gap:10px;margin:0 0 12px}
-.step .n{width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex-shrink:0}
-.step h2{margin:0;font-size:18px}
+main{flex:1 1 0;min-height:0;width:100%;max-width:1280px;margin:0 auto;padding:var(--gp) 16px;display:flex;flex-direction:column}
+.tall main{flex:1 0 auto}
+main > .col{display:contents}
+.card,.submit{flex:0 0 auto;margin-bottom:var(--gp)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:var(--pad) 16px}
+.list{order:9;flex:1 1 0;min-height:var(--lh);margin-bottom:0;display:flex;flex-direction:column;overflow:hidden}
+.tall .list{flex:0 0 auto;height:200px}
+#list{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media (min-width:900px) and (orientation:landscape){
+  main{flex-direction:row}
+  main > .col{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0}
+  main > .col + .col{margin-left:14px}
+  .submit{margin-top:auto;margin-bottom:0}
+}
+.step{display:flex;align-items:center;margin:0 0 var(--gp);min-height:36px}
+.step .n{width:26px;height:26px;margin-right:9px;border-radius:50%;background:var(--ink);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex-shrink:0}
+.step h2{margin:0;font-size:18px;white-space:nowrap}
 .step .hint{color:var(--mute);font-size:14px;margin-left:auto}
-.card + .card{margin-top:12px}
-.form > .card + .card{margin-top:12px}
 
-.row{display:flex;flex-wrap:wrap;gap:8px}
-.sub-l{font-size:13px;font-weight:700;color:var(--sub);margin:12px 0 6px}
-.b{min-width:64px;height:56px;padding:0 14px;border:1px solid #D5D9E0;background:#fff;border-radius:12px;font-size:18px;font-weight:700}
-.b.sm{min-width:54px;height:52px;font-size:17px}
+.lrow{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center}
+.lrow + .lrow{margin-top:var(--gp)}
+.sub-l{font-size:13px;font-weight:700;color:var(--sub);margin:8px 0 5px}
+.lrow .sub-l{margin:0}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));grid-gap:6px;gap:6px;min-height:var(--bh);align-items:center}
+.row > span{grid-column:1/-1}
+#hallRow{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+#retRow{grid-template-columns:repeat(9,minmax(0,1fr))}
+#csBody .row{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
+.b{min-width:0;height:var(--bh);padding:0 4px;border:1px solid #D5D9E0;background:#fff;border-radius:12px;font-size:var(--fs);font-weight:700;white-space:nowrap}
 .b.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .b:disabled{opacity:.3;cursor:default}
-.seat-box{margin-top:14px;display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 14px;border-radius:12px;background:var(--bg)}
-.seat-box .sn{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
-.seat-box .who{font-size:20px;font-weight:700}
-.seat-box .q{color:var(--sub);font-size:15px}
+#retRow .b{font-size:16px} #retRow .b.lg{font-size:14px;letter-spacing:-.5px}
+@media (min-width:900px) and (max-width:1250px) and (orientation:landscape){ #retRow .b{font-size:14px;padding:0} #retRow .b.lg{font-size:12px} }
+@media (max-width:600px){ #retRow{grid-template-columns:repeat(5,minmax(0,1fr))} }
+.seat-box{margin-left:12px;flex:1 1 0;min-width:0;display:flex;align-items:center;min-height:36px;padding:4px 12px;border-radius:10px;background:var(--bg);line-height:1.25}
+.seat-box > * + *{margin-left:10px}
+.seat-box .sn{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.seat-box .q,.seat-box .w{color:var(--sub);font-size:14px} .seat-box .w{color:var(--bad);font-weight:600}
 .seat-box.ok{background:var(--goodSoft)} .seat-box.bad{background:var(--badSoft);color:var(--bad)}
 
-.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--bg);border-radius:14px;padding:4px;margin-bottom:14px}
-.cats button{height:52px;border:0;border-radius:10px;background:transparent;font-size:17px;font-weight:700;color:var(--sub)}
+.cats{flex:1 1 0;margin-left:12px;display:grid;grid-template-columns:repeat(3,1fr);grid-gap:4px;gap:4px;background:var(--bg);border-radius:12px;padding:4px}
+.cats button{height:calc(var(--bh) - 6px);border:0;border-radius:9px;background:transparent;font-size:16px;font-weight:700;color:var(--sub);padding:0;white-space:nowrap}
 .cats button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .cats button.on.c-cs{color:var(--sch)} .cats button.on.c-edu{color:var(--bad)}
-.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
-.chip{min-height:58px;padding:8px 14px;border:1px solid #D5D9E0;background:#fff;border-radius:12px;font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;line-height:1.25;word-break:keep-all}
-.chip .pt{white-space:nowrap;flex-shrink:0;font-size:13px;font-weight:700;color:var(--bad);background:var(--badSoft);border-radius:6px;padding:2px 6px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cw),1fr));grid-gap:7px;gap:7px}
+.chip{min-height:var(--ch);padding:2px 8px;border:1px solid #D5D9E0;background:#fff;border-radius:12px;font-size:var(--fs);font-weight:600;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15;word-break:keep-all}
+.d3 .chip,.d4 .chip,.d5 .chip{font-size:15px}
+.chip .pt{margin-left:6px;white-space:nowrap;flex-shrink:0;font-size:13px;font-weight:700;color:var(--bad);background:var(--badSoft);border-radius:6px;padding:2px 6px}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .chip.on .pt{background:rgba(255,255,255,.18);color:#fff}
 .chip.cs{border-color:#C9BEF5;color:var(--sch)} .chip.cs.on{background:var(--sch);border-color:var(--sch);color:#fff}
-textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;border-radius:10px;padding:10px 12px;font-size:16px;resize:vertical}
+textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D5D9E0;border-radius:10px;padding:10px 12px;font-size:16px;line-height:1.3;resize:none}
 
-.cs-days{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-.cs-days .b{flex-shrink:0;font-size:15px;min-width:76px;height:60px;line-height:1.15}
+#csCard{flex:0 1 auto;min-height:120px;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.cs-days{display:flex;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.cs-days .b{flex-shrink:0;font-size:15px;min-width:76px;height:calc(var(--bh) + 4px);line-height:1.15}
+.cs-days .b + .b{margin-left:7px}
 .cs-days .b small{display:block;font-size:12px;font-weight:600;opacity:.75}
-.cs-note{color:var(--sub);font-size:14px;margin:6px 0}
+.cs-note{color:var(--sub);font-size:14px;margin:0}
 
-.submit{position:sticky;bottom:0;margin-top:12px;padding:12px 0 0;background:linear-gradient(transparent,var(--bg) 30%)}
-.submit .btn-primary{width:100%;height:64px;font-size:20px;border-radius:14px}
-.submit .why{text-align:center;color:var(--mute);font-size:14px;margin-top:6px;min-height:18px}
+.submit .btn-primary{width:100%;height:var(--go);font-size:20px;border-radius:14px}
+.submit .btn-primary.off{opacity:.4}
+.submit .why{text-align:center;color:var(--sub);font-size:14px;line-height:18px;margin-top:3px;height:18px}
+.card.free{min-height:0!important}   /* 상담을 고르면 날짜 · 시간 칸에 자리를 내줌 */
+.card.look{border-color:var(--bad);box-shadow:0 0 0 3px var(--badSoft)}
 
-.list h2{margin:0 0 4px;font-size:17px}
-.list .lsub{color:var(--mute);font-size:13px;margin-bottom:10px}
-.it{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line2)}
+.list h2{margin:0;font-size:16px}
+.list .lsub{color:var(--mute);font-size:12px;line-height:1.35;margin:2px 0 3px}
+.it > * + *{margin-left:10px}
+.it{display:flex;align-items:center;padding:6px 0;border-top:1px solid var(--line2)}
 .it:first-of-type{border-top:0}
 .it .t{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px;width:44px;flex-shrink:0}
 .it .m{flex:1;min-width:0}
@@ -95,17 +130,17 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
 .it .st{font-size:13px;font-weight:700;flex-shrink:0}
 .it .st.wait{color:var(--warn)} .it .st.err{color:var(--bad)}
 .it .ub{border:1px solid var(--line);background:#fff;border-radius:8px;height:34px;padding:0 10px;font-size:13px;font-weight:700;color:var(--sub);flex-shrink:0}
-.empty{color:var(--mute);font-size:14px;padding:16px 0;text-align:center}
+.empty{color:var(--mute);font-size:14px;padding:8px 0;text-align:center}
 
-.dim{position:fixed;inset:0;background:rgba(15,18,24,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
-.dlg{background:#fff;border-radius:20px;width:100%;max-width:460px;padding:24px;display:flex;flex-direction:column;gap:14px}
+.dim{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(15,18,24,.45);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
+.dlg{background:#fff;border-radius:20px;width:100%;max-width:460px;padding:24px;display:grid;grid-gap:14px;gap:14px}
 .dlg h3{margin:0;font-size:21px}
-.sum{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;font-size:18px;background:var(--bg);border-radius:12px;padding:16px}
+.sum{margin:0;display:grid;grid-template-columns:auto 1fr;grid-gap:10px 16px;gap:10px 16px;font-size:18px;background:var(--bg);border-radius:12px;padding:16px}
 .sum dt{color:var(--sub);font-weight:600} .sum dd{margin:0;font-weight:800}
 .sum dd.e{color:var(--bad)}
 .dlg .warn{background:var(--badSoft);color:var(--bad);border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.45}
-.dlg .btns{display:flex;gap:10px}
-.dlg .btns button{flex:1;height:58px;border-radius:12px;font-size:18px;font-weight:700}
+.dlg .btns{display:grid;grid-template-columns:1fr 1fr;grid-gap:10px;gap:10px}
+.dlg .btns button{height:58px;border-radius:12px;font-size:18px;font-weight:700}
 .btn-line{border:1px solid #D5D9E0;background:#fff}
 .done{background:#fff;border-radius:24px;padding:36px 40px;text-align:center;max-width:420px}
 .done .ic{font-size:56px;line-height:1}
@@ -140,23 +175,28 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     <div id="net" class="hidden" role="status">인터넷 연결이 끊겼어요. 넣은 기록은 이 태블릿에 보관했다가 연결되면 자동으로 보내요.</div>
   </header>
 
-  <main>
-    <div class="form">
-      <section class="card" aria-labelledby="s1">
-        <div class="step"><span class="n">1</span><h2 id="s1">내 좌석</h2><span class="hint">관 → 알파벳 → 번호</span></div>
-        <div class="row" id="hallRow" role="group" aria-label="관"></div>
-        <div class="sub-l">알파벳</div>
-        <div class="row" id="letRow" role="group" aria-label="알파벳"></div>
-        <div class="sub-l">번호</div>
-        <div class="row" id="numRow" role="group" aria-label="번호"></div>
-        <div class="seat-box" id="seatBox" aria-live="polite"><span class="q">좌석을 골라 주세요</span></div>
+  <main id="main">
+    <div class="col">
+      <section class="card" aria-labelledby="s1" id="seatCard">
+        <div class="step"><span class="n">1</span><h2 id="s1">내 좌석</h2>
+          <div class="seat-box" id="seatBox" aria-live="polite"><span class="q">좌석을 골라 주세요</span></div></div>
+        <div class="lrow"><div class="sub-l">관</div><div class="row" id="hallRow" role="group" aria-label="관"></div></div>
+        <div class="lrow"><div class="sub-l">알파벳</div><div class="row" id="letRow" role="group" aria-label="알파벳"></div></div>
+        <div class="lrow"><div class="sub-l">번호</div><div class="row" id="numRow" role="group" aria-label="번호"></div></div>
       </section>
 
-      <section class="card" aria-labelledby="s2">
-        <div class="step"><span class="n">2</span><h2 id="s2">사유</h2></div>
-        <div class="cats" id="catRow" role="tablist" aria-label="사유 종류"></div>
+      <aside class="card list" aria-labelledby="lt">
+        <h2 id="lt"></h2>
+        <div class="lsub" id="lsub"></div>
+        <div id="list"></div>
+      </aside>
+    </div>
+
+    <div class="col form">
+      <section class="card" aria-labelledby="s2" id="reasonCard">
+        <div class="step"><span class="n">2</span><h2 id="s2">사유</h2><div class="cats" id="catRow" role="tablist" aria-label="사유 종류"></div></div>
         <div class="chips" id="rChips"></div>
-        <textarea id="other" class="hidden" maxlength="40" placeholder="기타 사유를 적어 주세요 (40자까지)"></textarea>
+        <textarea id="other" class="hidden" rows="1" maxlength="40" placeholder="기타 사유를 적어 주세요 (40자까지)"></textarea>
       </section>
 
       <section class="card" aria-labelledby="s3" id="retCard">
@@ -170,16 +210,10 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
       </section>
 
       <div class="submit">
-        <button type="button" class="btn-primary" id="goBtn" disabled>저장하기</button>
+        <button type="button" class="btn-primary off" id="goBtn">저장하기</button>
         <div class="why" id="why"></div>
       </div>
     </div>
-
-    <aside class="card list" aria-labelledby="lt">
-      <h2 id="lt"></h2>
-      <div class="lsub" id="lsub"></div>
-      <div id="list"></div>
-    </aside>
   </main>
 </div>
 
@@ -211,6 +245,8 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const isNetErr = (e) => !navigator.onLine || /fetch|network|Failed|Load failed|timeout/i.test(String(e?.message || e));
+  // 답이 안 오는 요청에 계속 묶이지 않게 (아이패드가 잠들었다 깨면 요청이 멈춘 채 남을 수 있음)
+  const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
   const kstNow = () => new Date(Date.now() + 9 * 3600e3);
   const kstDay = () => kstNow().toISOString().slice(0, 10);
   const kstHM = () => kstNow().toISOString().slice(11, 16);
@@ -270,7 +306,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
       if (error) throw error;
       S.floor = data.floor; S.seats = data.seats || [];
       $('floorText').textContent = S.role === 'staff' ? '이동일지' : `${S.floor}층 이동일지`;
-      setNet(false); renderAll(); loadList(); flushQueue();
+      setNet(false); renderAll(); fit(); loadList(); flushQueue();
     } catch (e) {
       if (isNetErr(e)) { setNet(true); setTimeout(loadSeats, 10000); }
       else if (/로그인/.test(e.message || '')) { try { await db.auth.signOut({ scope: 'local' }); } catch (x) {} showLogin(e.message); }
@@ -294,8 +330,8 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     box.className = 'seat-box';
     if (!sn) box.innerHTML = '<span class="q">좌석을 골라 주세요</span>';
     else if (S.who === undefined) box.innerHTML = `<span class="sn">${esc(sn)}</span><span class="q">확인하는 중…</span>`;
-    else if (S.who === null) { box.classList.add('bad'); box.innerHTML = `<span class="sn">${esc(sn)}</span><span>빈 좌석이에요. 좌석 번호를 다시 확인해 주세요.</span>`; }
-    else if (S.who === 'err') box.innerHTML = `<span class="sn">${esc(sn)}</span><span class="q">이름을 확인하지 못했어요 (저장은 할 수 있어요)</span>`;
+    else if (S.who === null) { box.classList.add('bad'); box.innerHTML = `<span class="sn">${esc(sn)}</span><span class="w">빈 좌석이에요. 번호를 다시 봐 주세요.</span>`; }
+    else if (S.who === 'err') box.innerHTML = `<span class="sn">${esc(sn)}</span><span class="q">확인하지 못했어요 (저장은 할 수 있어요)</span>`;
     else { box.classList.add('ok'); box.innerHTML = `<span class="sn">${esc(sn)}</span><span class="q">본인 좌석이 맞는지 확인해 주세요</span>`; }
   }
   // 같은 버튼을 다시 누르면 해제 (그 아래 단계도 같이 해제)
@@ -306,7 +342,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   async function lookup() {
     const sn = seatNo(); if (!sn) return; const seq = ++S.whoSeq;
     try {
-      const { data, error } = await db.rpc('kiosk_who', { p_seat: sn, p_floor: floorArg() });
+      const { data, error } = await within(db.rpc('kiosk_who', { p_seat: sn, p_floor: floorArg() }), 6000);
       if (error) throw error;
       if (seq !== S.whoSeq) return;
       S.who = data || null;
@@ -347,12 +383,12 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
 
   function renderRet() {
     const cs = isCs(S.reason);
-    $('retCard').classList.toggle('hidden', cs); $('csCard').classList.toggle('hidden', !cs);
+    $('retCard').classList.toggle('hidden', cs); $('csCard').classList.toggle('hidden', !cs); $('reasonCard').classList.toggle('free', cs);
     const edu = isEdu(S.reason), cp = curPeriod();
     $('s3').textContent = edu ? '몇 교시에 있었던 일인가요?' : '복귀 교시';
     $('retHint').textContent = cp ? `지금 ${cp}교시` : '지금 1교시 전';
     const opts = PT.map(p => p[0]).concat(edu ? [] : ['복귀안함']);
-    $('retRow').innerHTML = opts.map(v => `<button type="button" class="b ${S.ret === v ? 'on' : ''}" data-ret="${v}" aria-pressed="${S.ret === v}">${v === '복귀안함' ? '복귀안함' : v + '교시'}</button>`).join('');
+    $('retRow').innerHTML = opts.map(v => `<button type="button" class="b ${v === '복귀안함' ? 'lg' : ''} ${S.ret === v ? 'on' : ''}" data-ret="${v}" aria-pressed="${S.ret === v}">${v === '복귀안함' ? '복귀안함' : v + '교시'}</button>`).join('');
   }
   $('retRow').onclick = (e) => { const b = e.target.closest('[data-ret]'); if (!b) return; S.ret = S.ret === b.dataset.ret ? null : b.dataset.ret; touch(); renderAll(); };
 
@@ -418,9 +454,18 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     if (!S.ret) return isEdu(S.reason) ? '교시를 골라 주세요' : '복귀 교시를 골라 주세요';
     return '';
   }
-  function renderGo() { const m = missing(); $('goBtn').disabled = !!m; $('why').textContent = m; }
+  function renderGo() { const m = missing(); const b = $('goBtn'); b.disabled = false; b.classList.toggle('off', !!m); $('why').textContent = m; }
+  // 덜 고른 채 저장을 누르면 무엇이 빠졌는지 보여 줌 (예전에는 버튼이 꺼져 있어 아무 반응이 없었음)
+  let lookT;
+  function showMissing(m) {
+    const card = /좌석/.test(m) ? 'seatCard' : /사유/.test(m) ? 'reasonCard' : /상담/.test(m) ? 'csCard' : 'retCard';
+    document.querySelectorAll('.card.look').forEach(x => x.classList.remove('look'));
+    $(card).classList.add('look'); clearTimeout(lookT); lookT = setTimeout(() => $(card).classList.remove('look'), 2500);
+    toast(m);
+  }
   $('goBtn').onclick = () => {
-    if (missing()) return;
+    const m = missing(); if (m) return showMissing(m);
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // 화면 키보드 닫기
     const sn = seatNo(), edu = isEdu(S.reason), cs = isCs(S.reason);
     const reasonTxt = S.reason === '기타' ? `기타 · ${$('other').value.trim()}` : S.reason;
     const third = cs ? ['상담', `${S.cs.teacher} 선생님 · ${+S.cs.day.slice(5, 7)}/${+S.cs.day.slice(8)} ${S.cs.time}`]
@@ -447,7 +492,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
     try {
       for (const it of S.queue.filter(x => !x.err)) {
         try {
-          const { data, error } = await db.rpc('kiosk_add', { p_client_id: it.client_id, p_seat: it.seat, p_reason: it.reason, p_return: it.ret, p_note: it.note, p_floor: it.floor });
+          const { data, error } = await within(db.rpc('kiosk_add', { p_client_id: it.client_id, p_seat: it.seat, p_reason: it.reason, p_return: it.ret, p_note: it.note, p_floor: it.floor }), 15000);
           if (error) throw error;
           S.queue = S.queue.filter(x => x.client_id !== it.client_id); saveQ(); setNet(false);
           markSent(it.client_id); added = true;
@@ -495,7 +540,7 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   async function loadList() {
     const seq = ++S.listSeq;
     try {
-      const { data, error } = await db.rpc('kiosk_today', { p_floor: floorArg() });
+      const { data, error } = await within(db.rpc('kiosk_today', { p_floor: floorArg() }), 15000);
       if (error) throw error;
       if (seq !== S.listSeq) return;
       S.needList = false; setNet(false);
@@ -555,10 +600,42 @@ textarea{width:100%;margin-top:10px;min-height:64px;border:1px solid #D5D9E0;bor
   }
   let toastT;
   function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3500); }
-  function setNet(off) { $('net').classList.toggle('hidden', !off); }
+  function setNet(off) { if ($('net').classList.contains('hidden') === !off) return; $('net').classList.toggle('hidden', !off); fitSoon(); }
 
   // 1분 동안 아무것도 안 하면 고르던 내용을 지움 (다음 학생이 이어서 쓰지 않게)
   let idleT;
+  // ---------- 한 화면에 맞추기 ----------
+  // 이 층에서 버튼이 가장 많은 경우를 넣어 보고, 스크롤 없이 들어가는 가장 큰 크기(d0~d5)를 고름. d5 로도 안 되면 예전처럼 스크롤
+  function fit() {
+    if (!S.seats.length || $('app').classList.contains('hidden')) return;
+    const app = $('app'), main = $('main'), P = S.seats.map(parse).filter(Boolean);
+    app.style.setProperty('--vh', window.innerHeight + 'px');
+    const keep = { hall: S.hall, let: S.let, num: S.num, who: S.who, cat: S.cat, reason: S.reason, ret: S.ret };
+    const cnt = {}, best = {};      // 관마다 번호가 가장 많은 알파벳
+    P.forEach(p => { const k = p.hall + p.let; cnt[k] = (cnt[k] || 0) + 1; const b = best[p.hall]; if (!b || cnt[k] > cnt[b.hall + b.let]) best[p.hall] = p; });
+    const cases = []; Object.values(best).forEach(p => cases.push([p, 'edu', '지각'], [p, 'move', '기타']));
+    const seat = $('seatCard'), rea = $('reasonCard');
+    seat.style.minHeight = rea.style.minHeight = '';
+    let ok = false, hs = 0, hr = 0;
+    for (let d = 0; d <= 5 && !ok; d++) {
+      app.className = 'd' + d; ok = true; hs = hr = 0;
+      for (const [p, cat, reason] of cases) {
+        S.hall = p.hall; S.let = p.let; S.num = p.num; S.who = 'err'; S.cat = cat; S.reason = reason; S.ret = null;
+        renderSeat(); renderReason(); renderRet();
+        hs = Math.max(hs, seat.offsetHeight); hr = Math.max(hr, rea.offsetHeight);
+      }
+      seat.style.minHeight = hs + 'px'; rea.style.minHeight = hr + 'px';      // 고르는 동안 아래 버튼이 움직이지 않게
+      const over = [main, ...main.querySelectorAll('.col')].some(x => x.clientHeight && x.scrollHeight > x.clientHeight + 1);
+      if (over) { ok = false; if (d < 5) seat.style.minHeight = rea.style.minHeight = ''; }
+    }
+    if (!ok) app.classList.add('tall');
+    Object.assign(S, keep); renderAll();
+  }
+  let fitT;
+  function fitSoon() { clearTimeout(fitT); fitT = setTimeout(() => { if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) return fitSoon(); fit(); }, 250); }
+  window.addEventListener('resize', fitSoon);
+  $('other').addEventListener('blur', () => setTimeout(() => window.scrollTo(0, 0), 100));   // 키보드가 밀어 올린 화면 되돌리기
+
   function touch() { clearTimeout(idleT); idleT = setTimeout(() => { if ($('dlg').classList.contains('hidden') && (S.hall || S.reason)) resetForm(); }, 60000); }
 
   function tick() {
