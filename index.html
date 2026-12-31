@@ -508,6 +508,8 @@ table.du-t .du-n{left:0;min-width:64px;color:var(--sub);font-weight:700} table.d
 table.du-t td.du-c{color:var(--ink);font-size:12px} table.du-t td.du-c.off{background:#E9ECF1;color:var(--sub);font-weight:700}
 table.du-t td.du-c.chg{outline:2px solid #F59E0B;outline-offset:-2px}
 table.du-t td.du-c button{width:100%;height:30px;border:0;background:transparent;font:inherit;color:inherit;font-weight:inherit}
+table.du-t td.du-c .du-tm{display:block;font-size:11px;line-height:1.15;letter-spacing:-.4px;white-space:nowrap}
+.du-up{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:12px} .du-up table{width:100%;border-collapse:collapse;font-size:13px} .du-up td,.du-up th{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap} .du-up th{position:sticky;top:0;background:#F4F5F7} .du-up select{height:34px;padding:0 6px;font-size:13px;width:auto;max-width:170px} .du-up tr.need td{background:#FFF7E6}
 table.du-t td.du-c button:hover{background:rgba(0,0,0,.06)}
 table.du-t tr.du-first td{border-top:2px solid var(--line)} table.du-t tr.du-foot td{background:#FAFBFC;font-weight:700;border-top:2px solid var(--line)}
 table.du-t .du-sum{min-width:44px;font-weight:700}
@@ -949,11 +951,11 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     <div class="toolbar">
       <div class="seg ed-mon"><button type="button" id="duPrev" aria-label="이전 달">‹</button><b id="duMonth"></b><button type="button" id="duNext" aria-label="다음 달">›</button></div>
       <div class="seg" id="duParts" role="group" aria-label="파트" style="flex-wrap:wrap"></div>
-      <span class="rep-acts"><button type="button" class="btn-dark hidden" id="duEdit">고치기</button><button type="button" class="btn-line" id="duReload">새로고침</button></span>
+      <span class="rep-acts"><button type="button" class="btn-line hidden" id="duUp">엑셀 올리기</button><button type="button" class="btn-dark hidden" id="duEdit">고치기</button><button type="button" class="btn-line" id="duReload">새로고침</button></span>
     </div>
     <div id="duEditBar" class="hidden"><span class="sms-note" style="margin:0">칸을 누를 때마다 <b>근무 ↔ 휴무</b>가 바뀌어요. 바꾼 칸은 주황 테두리, <b>[저장]</b>을 눌러야 반영돼요.</span><span style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn-line" id="duCancel">취소</button><button type="button" class="btn-dark" id="duSave">저장</button></span></div>
     <div id="duBody"></div>
-    <p class="sms-note">근 = 근무 · 휴 = 휴무 (빈 날은 근무로 봐요). 날짜를 누르면 그날 업무일지 현황판으로 가요. '근무 인원'은 현황판에 넣는 선생님만 세요. 고치기는 관리자와 근무표 권한을 받은 선생님만 할 수 있어요.</p>
+    <p class="sms-note">근 = 근무 · 휴 = 휴무 (빈 날은 근무로 봐요). 8–17 = 8시 출근 17시 퇴근 (엑셀로 올린 달만 나와요). 날짜를 누르면 그날 업무일지 현황판으로 가요. '근무 인원'은 현황판에 넣는 선생님만 세요. 고치기는 관리자와 근무표 권한을 받은 선생님만 할 수 있어요.</p>
   </main>
 
   <main id="viewPlan" class="hidden">
@@ -5791,12 +5793,15 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         '"근"은 근무, "휴"는 휴무예요. 맨 아래에 날짜별 근무 인원이 나와요.',
         '날짜를 누르면 그날 업무일지로 가요.',
         ['바꿀 때는 [고치기]를 누르고 칸을 눌러 바꾼 뒤 **[저장]** 해요.', 'duty'],
+        ['한 달치는 **[엑셀 올리기]**로 한 번에 넣어요. 올리기 전에 몇 칸이 바뀌는지 보여 줘요.', 'duty'],
       ],
       faq: [
         ['아무것도 안 넣은 날은요?', '**근무**로 봐요. 그래서 휴무만 넣으면 돼요.'],
         ['제 휴무가 잘못됐어요.', '관리자나 근무표 권한이 있는 선생님만 고칠 수 있어요. 그분께 말씀해 주세요.', 'noduty'],
         ['날짜가 안 눌려요.', '오늘부터 7일 뒤까지만 눌려요. 고치는 중에도 눌리지 않아요.'],
         ['근무 인원에 안 들어가는 선생님이 있어요.', '업무일지 현황판에 넣은 선생님만 세요.'],
+        ['엑셀을 다시 올리면요?', '엑셀에 있는 선생님과 날짜는 **엑셀대로** 바뀌어요. 엑셀에 없는 선생님은 그대로예요.', 'duty'],
+        ['출퇴근 시간만 바꾸려면요?', '엑셀에서 시간을 고쳐 다시 올려요. [고치기]는 근무와 휴무만 바꿔요.', 'duty'],
         ['저장하지 않고 달을 옮기면요?', '버릴지 물어봐요. **주황 테두리** 칸이 아직 저장하지 않은 칸이에요.', 'duty'],
         ['휴무로 바꾸면 어디에 반영돼요?', '업무일지 현황판과 홈의 "오늘 근무"에 바로 반영되고, 제출 진행률에서도 빠져요.', 'duty'],
       ],
@@ -5804,7 +5809,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         { at: ['#duPrev', '#duNext'], t: '달 바꾸기', d: '지난달이나 다음 달을 봐요.' },
         { at: '#duParts', t: '파트', d: '한 파트만 볼 수 있어요.' },
         { at: '#duBody .du-go', t: '날짜', d: '누르면 그날 업무일지 현황판으로 가요.' },
-        { at: '#duBody td.du-c', t: '근무 · 휴무', d: '근은 근무, 휴는 휴무예요. 오른쪽 끝에 이번 달 휴무 수가 나와요.' },
+        { at: '#duBody td.du-c', t: '근무 · 휴무', d: '근은 근무, 휴는 휴무, 8–17은 8시 출근 17시 퇴근이에요. 오른쪽 끝에 이번 달 휴무 수가 나와요.' },
+        { at: '#duUp', ok: 'duty', t: '엑셀 올리기', d: '한 달치 근무표 엑셀을 한 번에 넣어요.' },
         { at: '#duEdit', ok: 'duty', t: '고치기', d: '눌러서 칸을 바꾸고 **[저장]** 해야 반영돼요. 근무표 권한이 있는 선생님에게만 보여요.' },
       ],
     },
@@ -7174,12 +7180,24 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (!U.data || U.data.month !== m) { U.data = null; renderDuty(); }
     U.at = Date.now();
     try {
-      const { data, error } = await db.rpc('work_duty_month', { p_month: m });
+      // 출퇴근 시간(80단계)은 따로 읽어요. 시간을 못 읽어도 근무 / 휴무는 그대로 보여요
+      const [{ data, error }, tm] = await Promise.all([db.rpc('work_duty_month', { p_month: m }), db.rpc('work_duty_times', { p_month: m })]);
       if (error) throw error;
       if (U.month !== m) return;
-      U.data = data; U.err = '';
+      U.data = data; U.err = ''; U.times = duTimeMap(tm.error ? [] : tm.data);
+      U.tmErr = tm.error && !duNoSql(tm.error) ? '출퇴근 시간을 불러오지 못했어요. [새로고침]을 눌러 주세요.' : '';
     } catch (e) { if (U.month === m) U.err = /work_duty_month/.test(e.message || '') ? '근무표 SQL(work_step38)이 아직 실행되지 않았어요.' : dyErr(e); }
     if (S.tab === 'duty') renderDuty();
+  }
+  const duTimeMap = (a) => new Map((a || []).map(x => [x.id + '|' + x.day, { in: x.in, out: x.out }]));
+  const duNoSql = (e) => /work_duty_(times|import)/.test(e?.message || '') && /find the function|does not exist|schema cache/i.test(e.message);
+  const duHm = (t) => { const [h, m] = t.split(':'); return +h + (m === '00' ? '' : ':' + m); };
+  // 칸 글자: 휴무 = 휴, 근무 = 시간이 있으면 8–17, 없으면 근
+  function duCell(st, t) {
+    if (st === '휴무') return '휴';
+    if (!t) return '근';
+    const a = duHm(t.in), b = duHm(t.out);
+    return `<span class="du-tm" title="${esc(t.in)} ~ ${esc(t.out)}">${esc(a)}${/:/.test(a + b) ? '<br>' : ''}–${esc(b)}</span>`;
   }
   function duStatus(id, day) {
     const k = id + '|' + day, U = S.du;
@@ -7192,6 +7210,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     $('duMonth').textContent = `${+y}년 ${+mo}월`;
     const nCh = Object.keys(U.ch).length;
     $('duEdit').classList.toggle('hidden', !U.data?.me.manage || U.edit);
+    $('duUp').classList.toggle('hidden', !U.data?.me.manage || U.edit);
     $('duEditBar').classList.toggle('hidden', !U.edit);
     $('duSave').textContent = nCh ? `저장 (${nCh}칸)` : '저장'; $('duSave').disabled = !nCh || U.busy;
     if (!U.data) { $('duParts').innerHTML = ''; $('duBody').innerHTML = `<div class="empty-note" ${U.err ? 'style="color:var(--late)"' : ''}>${esc(U.err || '불러오는 중…')}</div>`; return; }
@@ -7211,22 +7230,23 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const body = list.map(m => {
       let off = 0;
       const cells = days.map(x => {
-        const st = duStatus(m.id, x.d), k = m.id + '|' + x.d, chg = k in U.ch; if (st === '휴무') off++;
+        const st = duStatus(m.id, x.d), k = m.id + '|' + x.d, t = U.times?.get(k), txt = duCell(st, t), chg = k in U.ch; if (st === '휴무') off++;
         const cls = `du-c ${st === '휴무' ? 'off' : ''} ${chg ? 'chg' : ''} ${x.d === today ? 'today' : ''} ${wcls(x.w)}`;
-        return U.edit ? `<td class="${cls}"><button type="button" data-dk="${esc(k)}" aria-label="${esc(m.name)} ${x.i}일 ${st}">${st === '휴무' ? '휴' : '근'}</button></td>`
-                      : `<td class="${cls}">${st === '휴무' ? '휴' : '근'}</td>`;
+        return U.edit ? `<td class="${cls}"><button type="button" data-dk="${esc(k)}" aria-label="${esc(m.name)} ${x.i}일 ${st}${st === '근무' && t ? ` ${t.in}~${t.out}` : ''}">${txt}</button></td>`
+                      : `<td class="${cls}">${txt}</td>`;
       }).join('');
       const g = m.part !== lastPart; lastPart = m.part;
       return `<tr class="${g ? 'du-first' : ''}"><td class="du-n">${g ? esc(m.part) : ''}</td><td class="du-n2"><b>${esc(m.name)}</b>${m.title ? ` <small class="meta2">${esc(m.title)}</small>` : ''}</td>${cells}<td class="du-sum">${off}</td></tr>`;
     }).join('');
     const work = days.map(x => list.filter(m => m.in_board && duStatus(m.id, x.d) === '근무').length);
     const foot = `<tr class="du-foot"><td class="du-n"></td><td class="du-n2">근무 인원</td>${work.map((n, i) => `<td class="du-c ${wcls(days[i].w)}">${n}</td>`).join('')}<td class="du-sum"></td></tr>`;
-    $('duBody').innerHTML = `<div class="tbox du-box"><table class="sheet du-t"><thead>${head}</thead><tbody>${body}${foot}</tbody></table></div>`;
+    $('duBody').innerHTML = `${U.tmErr ? `<p class="sms-note warn">${esc(U.tmErr)}</p>` : ''}<div class="tbox du-box"><table class="sheet du-t"><thead>${head}</thead><tbody>${body}${foot}</tbody></table></div>`;
   }
   $('duPrev').onclick = () => { if (S.du.edit && Object.keys(S.du.ch).length && !confirm('저장하지 않은 칸이 있어요. 버리고 다른 달로 갈까요?')) return; S.du.month = addMonths(S.du.month, -1); S.du.ch = {}; S.du.edit = false; loadDuty(); };
   $('duNext').onclick = () => { if (S.du.edit && Object.keys(S.du.ch).length && !confirm('저장하지 않은 칸이 있어요. 버리고 다른 달로 갈까요?')) return; S.du.month = addMonths(S.du.month, 1); S.du.ch = {}; S.du.edit = false; loadDuty(); };
   $('duParts').onclick = (ev) => { const b = ev.target.closest('[data-up]'); if (!b) return; S.du.part = b.dataset.up; ls.set('dutyPart', S.du.part); renderDuty(); };
   $('duReload').onclick = () => loadDuty(true);
+  $('duUp').onclick = () => { if (S.du.data?.me.manage && !S.du.edit) openDutyUpload(); };
   $('duEdit').onclick = () => { if (!S.du.data?.me.manage) return; S.du.edit = true; S.du.ch = {}; renderDuty(); };
   $('duCancel').onclick = () => { if (Object.keys(S.du.ch).length && !confirm('바꾼 칸을 모두 취소할까요?')) return; S.du.edit = false; S.du.ch = {}; renderDuty(); };
   $('duBody').addEventListener('click', (ev) => {
@@ -7250,6 +7270,124 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     } catch (e) { toast(dyErr(e), { err: true }); }
     finally { U.busy = false; renderDuty(); }
   };
+
+  // ---------- 근무표 엑셀 올리기 (80단계) ----------
+  //  한 줄 = 선생님 하루 (담임 · 사번 · 근무형태 · 근무일 · 출근 · 퇴근). 이름은 사람마다 첫 줄에만 있어서 사번으로 이어요.
+  //  사번은 이 창에서만 쓰고 서버로 보내지 않아요.
+  const DU_CODE = { S1: '근무', HL: '휴무' };
+  const duNorm = (v) => String(v ?? '').replace(/\s/g, '');
+  function duDay(v) {          // 20270101 · 2027-01-01 · 2027.1.1 · 엑셀 날짜 → 2027-01-01
+    let y, m, d; const t = duNorm(v), g = t.match(/^(\d{4})(\d{2})(\d{2})(?:\.0)?$/) || t.match(/^(\d{4})[-./년](\d{1,2})[-./월](\d{1,2})[.일]?$/);
+    if (g) [y, m, d] = [+g[1], +g[2], +g[3]];
+    else if (/^\d{5}(\.\d+)?$/.test(t)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+t) * 864e5).toISOString().slice(0, 10);
+    else return '';
+    const x = new Date(Date.UTC(y, m - 1, d));
+    return x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? x.toISOString().slice(0, 10) : '';
+  }
+  function duTime(v) {         // 엑셀 시간(0.5) · "8:00" · "08:00:00" → "08:00" / 빈칸 = '' / 못 읽음 = null
+    const t = duNorm(v); if (!t || t === '-') return '';
+    let n; const g = t.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (g) n = +g[2] < 60 ? +g[1] * 60 + +g[2] : -1; else if (/^\d*\.?\d+(e-?\d+)?$/i.test(t) && +t < 1) n = Math.round(+t * 1440); else return null;
+    return n >= 0 && n < 1440 ? `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}` : null;
+  }
+  function parseDutyRows(A) {
+    const hi = A.findIndex(r => { const H = r.map(duNorm); return H.includes('근무일') && H.includes('근무형태'); });
+    if (hi < 0) return null;
+    const H = A[hi].map(duNorm), col = (...ks) => { for (const k of ks) { const i = H.indexOf(k); if (i >= 0) return i; } return -1; };
+    const c = { name: col('담임', '담임명', '이름', '성명'), no: col('사번'), code: col('근무형태'), day: col('근무일'), in: col('출근'), out: col('퇴근') };
+    if (c.name < 0) throw new Error("'담임' 칸을 찾지 못했어요.");
+    if (c.in < 0 || c.out < 0) throw new Error("'출근' · '퇴근' 칸을 찾지 못했어요.");
+    const rows = A.slice(hi + 1).map((r, i) => ({ r, line: hi + 2 + i })).filter(x => duNorm(x.r[c.day]) || duNorm(x.r[c.code]));
+    const noName = {}; if (c.no >= 0) rows.forEach(({ r }) => { const no = duNorm(r[c.no]), nm = duNorm(r[c.name]); if (no && nm) noName[no] ??= nm; });
+    const ppl = new Map(), bad = [], codes = {}, months = new Set(); let last = '', half = 0;
+    for (const { r, line } of rows) {
+      const no = c.no >= 0 ? duNorm(r[c.no]) : '', nm = duNorm(r[c.name]) || (no ? noName[no] || '' : last); last = nm;
+      const day = duDay(r[c.day]), code = duNorm(r[c.code]).toUpperCase(); let a = duTime(r[c.in]), b = duTime(r[c.out]);
+      if (!nm) { bad.push(`${line}번째 줄: 이름을 알 수 없어요`); continue; }
+      if (!day) { bad.push(`${line}번째 줄: 근무일 '${r[c.day] ?? ''}'`); continue; }
+      if (!code) { bad.push(`${line}번째 줄: 근무형태가 비어 있어요`); continue; }
+      if (a === null || b === null) { bad.push(`${line}번째 줄: 시간 '${r[c.in] ?? ''} ~ ${r[c.out] ?? ''}'`); continue; }
+      if (!a !== !b) { half++; a = b = ''; }
+      months.add(day.slice(0, 7)); codes[code] = (codes[code] || 0) + 1;
+      const key = no + '|' + nm; if (!ppl.has(key)) ppl.set(key, { key, no, name: nm, days: new Map() });
+      const P = ppl.get(key);
+      if (P.days.has(day)) { bad.push(`${line}번째 줄: ${nm} ${day.slice(5).replace('-', '/')}이 두 번 있어요`); continue; }
+      P.days.set(day, { code, in: a, out: b });
+    }
+    if (!ppl.size && !bad.length) throw new Error('근무 줄이 없어요.');
+    return { month: [...months].sort()[0] + '-01', months: [...months].sort(), people: [...ppl.values()], codes, bad, half };
+  }
+  async function readDutyFile(file) {
+    const X = await loadXlsx(), wb = X.read(await file.arrayBuffer(), { type: 'array' });
+    for (const nm of wb.SheetNames) { const P = parseDutyRows(X.utils.sheet_to_json(wb.Sheets[nm], { header: 1, raw: true, defval: '', blankrows: true })); if (P) return P; }
+    throw new Error("'근무일' · '근무형태' 칸이 있는 시트를 찾지 못했어요. 근무표 엑셀인지 확인해 주세요.");
+  }
+  function openDutyUpload() {
+    const d = $('smsDlg'); let P = null, cur = null, seq = 0, busy = false;
+    d.innerHTML = `<div class="sheet-box" style="max-width:620px"><div class="grab"></div>
+      <div class="sh-head"><div><div class="t1">근무표</div><div class="t2">엑셀 올리기</div></div></div>
+      <p class="sms-note" style="margin:0">담임 · 사번 · 근무형태 · 근무일 · 출근 · 퇴근 칸이 있는 한 달치 엑셀을 골라 주세요. S1 = 근무, HL = 휴무로 읽어요.</p>
+      <input type="file" id="duFile" accept=".xlsx,.xls" class="sms-in" style="padding:8px" aria-label="근무표 엑셀 고르기">
+      <div id="duPrev2" style="display:grid;gap:8px"></div>
+      <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-duup disabled>올리기</button></div></div>`;
+    d.classList.remove('hidden');
+    const close = () => { d.classList.add('hidden'); d.innerHTML = ''; };
+    const kind = (code) => DU_CODE[code] || P.pick[code] || '';
+    const items = () => P.people.filter(p => p.to).flatMap(p => [...p.days].map(([day, x]) => { const st = kind(x.code), on = st === '근무' && x.in; return { id: p.to, day, status: st, in: on ? x.in : null, out: on ? x.out : null }; }));
+    const draw = () => {
+      const up = d.querySelector('[data-duup]'), mem = cur.members, nmOf = (id) => mem.find(m => m.id === id)?.name || id;
+      const odd = Object.keys(P.codes).filter(c => !DU_CODE[c]), used = {}; P.people.forEach(p => { if (p.to) used[p.to] = (used[p.to] || 0) + 1; });
+      const dup = Object.keys(used).filter(k => used[k] > 1), skip = P.people.filter(p => !p.to), rest = mem.filter(m => !used[m.id]);
+      const ready = !P.bad.length && P.months.length === 1 && !odd.some(c => !P.pick[c]) && !dup.length && skip.length < P.people.length;
+      const list = ready ? items() : [], label = `${+P.month.slice(0, 4)}년 ${+P.month.slice(5, 7)}월`;
+      const flips = list.filter(x => (cur.off.has(x.id + '|' + x.day) ? '휴무' : '근무') !== x.status);
+      const tch = list.filter(x => { const t = cur.times.get(x.id + '|' + x.day); return x.status === '근무' && (t?.in || null) !== x.in || x.status === '근무' && (t?.out || null) !== x.out; });
+      const warn = (t) => `<p class="sms-note warn" style="margin:0">${t}</p>`, note = (t) => `<p class="sms-note" style="margin:0">${t}</p>`, days = +new Date(Date.UTC(+P.month.slice(0, 4), +P.month.slice(5, 7), 0)).getUTCDate();
+      const short = P.people.filter(p => p.to && p.days.size < days);
+      $('duPrev2').innerHTML = `<div class="sms-sent" style="background:var(--bg);color:var(--ink)"><b>${label}</b> · 엑셀 ${P.people.length}명 · 올릴 선생님 ${P.people.length - skip.length}명</div>
+        ${P.months.length > 1 ? warn(`여러 달(${P.months.map(esc).join(', ')})이 섞여 있어요. 한 달치만 남겨 주세요.`) : ''}
+        ${P.bad.length ? warn(`읽지 못한 줄이 ${P.bad.length}개 있어요. 엑셀을 고쳐서 다시 골라 주세요.<br>${P.bad.slice(0, 5).map(esc).join('<br>')}${P.bad.length > 5 ? '<br>…' : ''}`) : ''}
+        ${odd.map(c => `<label class="ctl">처음 보는 근무형태 <b>${esc(c)}</b> (${P.codes[c]}칸) <select data-code="${esc(c)}" class="sms-in" style="width:auto;height:36px"><option value="">고르기</option>${['근무', '휴무'].map(v => `<option ${P.pick[c] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`).join('')}
+        ${dup.length ? warn(`${dup.map(k => esc(nmOf(k))).join(', ')} 선생님이 두 번 골라졌어요.`) : ''}
+        ${skip.length ? warn(`명단에서 찾지 못한 ${skip.length}명은 올라가지 않아요: ${skip.map(p => esc(p.name)).join(', ')}<br>아래에서 직접 고르거나, 업무일지 [명단 설정]에 넣은 뒤 다시 올려 주세요.`) : ''}
+        <div class="du-up"><table><thead><tr><th>엑셀 이름</th><th>업무일지 명단</th><th>근무</th><th>휴무</th></tr></thead><tbody>${[...skip, ...P.people.filter(p => p.to)].map(p => { const v = [...p.days.values()], cnt = (s) => v.filter(x => kind(x.code) === s).length;
+          return `<tr class="${p.to ? '' : 'need'}"><td><b>${esc(p.name)}</b></td><td><select class="sms-in" data-who="${esc(p.key)}" aria-label="${esc(p.name)} 연결할 선생님"><option value="">올리지 않음</option>${mem.map(m => `<option value="${esc(m.id)}" ${m.id === p.to ? 'selected' : ''}>${esc(m.name)} (${esc(m.part)})</option>`).join('')}</select></td><td>${cnt('근무')}</td><td>${cnt('휴무')}</td></tr>`; }).join('')}</tbody></table></div>
+        ${rest.length ? note(`엑셀에 없는 선생님(그대로 둬요): ${rest.map(m => esc(m.name)).join(', ')}`) : ''}
+        ${short.length ? note(`날짜가 ${days}일보다 적은 선생님: ${short.map(p => `${esc(p.name)} ${p.days.size}일`).join(', ')}. 없는 날은 그대로 둬요.`) : ''}
+        ${P.half ? note(`출근 · 퇴근 중 하나만 적힌 ${P.half}칸은 시간 없이 올라가요.`) : ''}
+        ${ready ? note(flips.length || tch.length ? `지금 근무표와 달라지는 칸: 근무 ↔ 휴무 <b>${flips.length}</b> · 시간 <b>${tch.length}</b>. 손으로 바꿔 둔 휴무도 엑셀대로 바뀌어요.` : '지금 근무표와 같아요.') : ''}`;
+      up.disabled = !ready || busy; up.textContent = busy ? '올리는 중…' : '올리기';
+    };
+    $('duFile').onchange = async () => {
+      const f = $('duFile').files[0], my = ++seq; P = null; d.querySelector('[data-duup]').disabled = true; if (!f) { $('duPrev2').innerHTML = ''; return; }
+      $('duPrev2').innerHTML = '<p class="sms-note">읽는 중…</p>';
+      try {
+        const got = await readDutyFile(f); got.pick = {};
+        if (!got.months.length) throw new Error(`읽을 수 있는 줄이 없어요. ${got.bad[0] || ''}`);
+        const [a, t] = await Promise.all([db.rpc('work_duty_month', { p_month: got.month }), db.rpc('work_duty_times', { p_month: got.month })]);
+        if (a.error) throw a.error; if (t.error) throw t.error;
+        if (my !== seq || !d.contains($('duFile'))) return;
+        P = got; cur = { members: a.data.members || [], off: new Set((a.data.duty || []).filter(x => x.status === '휴무').map(x => x.id + '|' + x.day)), times: duTimeMap(t.data) };
+        P.people.forEach(p => { const hit = cur.members.filter(m => duNorm(m.name) === p.name); p.to = hit.length === 1 ? hit[0].id : ''; });   // 같은 이름이 둘이면 직접 고르기
+        draw();
+      } catch (e) { if (my === seq && $('duPrev2')) $('duPrev2').innerHTML = `<p class="sms-note warn">${esc(duNoSql(e) ? '근무표 엑셀 SQL(work_step80)이 아직 실행되지 않았어요.' : dyErr(e))}</p>`; }
+    };
+    d.onchange = (ev) => {
+      if (!P || busy) return; const w = ev.target.closest('[data-who]'), c = ev.target.closest('[data-code]');
+      if (w) P.people.find(p => p.key === w.dataset.who).to = w.value; else if (c) P.pick[c.dataset.code] = c.value; else return;
+      const y = d.querySelector('.du-up')?.scrollTop || 0; draw(); d.querySelector('.du-up').scrollTop = y;
+    };
+    d.onclick = async (ev) => {
+      if (ev.target === d || ev.target.closest('[data-x]')) { if (!busy) close(); return; }
+      if (!ev.target.closest('[data-duup]') || !P || busy) return;
+      const list = items(), m = P.month; busy = true; draw();
+      try {
+        const { data, error } = await db.rpc('work_duty_import', { p_month: m, p_items: list }); if (error) throw error;
+        close(); toast(`${+m.slice(5, 7)}월 근무표 ${data.people}명을 올렸어요.`);
+        S.du.month = m; S.du.ch = {}; S.du.edit = false; S.dy.at = 0; loadDuty(true);
+      } catch (e) { busy = false; draw(); toast(duNoSql(e) ? '근무표 엑셀 SQL(work_step80)이 아직 실행되지 않았어요.' : dyErr(e), { err: true }); }
+    };
+  }
   window.addEventListener('beforeunload', (e) => { if (S.du.edit && Object.keys(S.du.ch).length) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------- 일정 (업무일지 3단계: 일정 · 달력 · 세부내용) ----------
