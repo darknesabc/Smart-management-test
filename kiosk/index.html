@@ -227,6 +227,8 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
   const LIST_MINUTES = 5;
   // [취소] 버튼이 보이는 시간(분). 서버도 5분까지만 받아 주므로 늘려도 5분 뒤에는 취소되지 않음
   const UNDO_MINUTES = 5;
+  // 담임 상담(신청 · 취소) 칸. false = 숨김, true = 다시 보이기
+  const USE_COUNSEL = false;
 
   const SB_URL = "https://kqxhxrbpxwdmuvcyhcua.supabase.co";
   const SB_KEY = "sb_publishable_T9CnSuoTX52psrp5vZbYuA_6ZTCTlZM";
@@ -356,7 +358,8 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
   const isCs = (r) => CS.includes(r);
   function renderReason() {
     const chip = (r, extra, cls) => `<button type="button" class="chip ${cls || ''} ${S.reason === r ? 'on' : ''}" data-r="${esc(r)}" aria-pressed="${S.reason === r}">${esc(r)}${extra || ''}</button>`;
-    const cats = [['move', '이동'], ['cs', '담임 상담'], ['edu', '교육점수']];
+    const cats = [['move', '이동'], ['cs', '담임 상담'], ['edu', '교육점수']].filter(([k]) => k !== 'cs' || USE_COUNSEL);
+    $('catRow').style.gridTemplateColumns = `repeat(${cats.length}, 1fr)`;
     $('catRow').innerHTML = cats.map(([k, t]) => `<button type="button" role="tab" class="c-${k} ${S.cat === k ? 'on' : ''}" data-cat="${k}" aria-selected="${S.cat === k}">${t}</button>`).join('');
     $('rChips').innerHTML = S.cat === 'move' ? MOVE.map(r => chip(r)).join('')
       : S.cat === 'cs' ? CS.map(r => chip(r, '', 'cs')).join('')
