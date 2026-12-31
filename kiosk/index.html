@@ -62,6 +62,7 @@ main > .col{display:contents}
   main{flex-direction:row}
   main > .col{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0}
   main > .col + .col{margin-left:14px}
+  main > .col:first-child{flex-grow:1.15}
   .submit{margin-top:auto;margin-bottom:0}
 }
 .step{display:flex;align-items:center;margin:0 0 var(--gp);min-height:36px}
@@ -75,8 +76,14 @@ main > .col{display:contents}
 .lrow .sub-l{margin:0}
 .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(50px,1fr));grid-gap:6px;gap:6px;min-height:var(--bh);align-items:center}
 .row > span{grid-column:1/-1}
-#hallRow{grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
-#retRow{grid-template-columns:repeat(9,minmax(0,1fr))}
+/* 좌석 버튼은 따로 더 크게: --sb 높이 · --sw 최소 너비 · --sf 글자 (fit() 이 남는 자리만큼 키움) */
+#seatCard .lrow{grid-template-columns:58px minmax(0,1fr);align-items:start}
+#seatCard .sub-l{font-size:16px;line-height:var(--sb,var(--bh))}
+#seatCard .row{grid-template-columns:repeat(auto-fill,minmax(var(--sw,50px),1fr));grid-gap:7px;gap:7px;min-height:var(--sb,var(--bh));align-items:start;align-content:start}
+#seatCard .b{height:var(--sb,var(--bh));font-size:var(--sf,var(--fs))}
+#seatCard .row .cs-note{font-size:17px;line-height:var(--sb,var(--bh))}
+#seatCard #hallRow{grid-template-columns:repeat(var(--hn,5),minmax(0,1fr))}
+#retRow{grid-template-columns:repeat(8,minmax(0,1fr)) minmax(0,1.3fr)}
 #csBody .row{grid-template-columns:repeat(auto-fill,minmax(68px,1fr))}
 .b{min-width:0;height:var(--bh);padding:0 4px;border:1px solid #D5D9E0;background:#fff;border-radius:12px;font-size:var(--fs);font-weight:700;white-space:nowrap}
 .b.on{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -618,19 +625,27 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
     P.forEach(p => { const k = p.hall + p.let; cnt[k] = (cnt[k] || 0) + 1; const b = best[p.hall]; if (!b || cnt[k] > cnt[b.hall + b.let]) best[p.hall] = p; });
     const cases = []; Object.values(best).forEach(p => cases.push([p, 'edu', '지각'], [p, 'move', '기타']));
     const seat = $('seatCard'), rea = $('reasonCard');
-    seat.style.minHeight = rea.style.minHeight = '';
-    let ok = false, hs = 0, hr = 0;
-    for (let d = 0; d <= 5 && !ok; d++) {
-      app.className = 'd' + d; ok = true; hs = hr = 0;
+    const rows = ['hallRow', 'letRow', 'numRow'].map($), halls = Object.keys(best).length;
+    app.style.setProperty('--hn', window.innerWidth < 600 ? Math.min(halls, 3) : Math.max(halls, 3));
+    // 가장 많은 경우를 모두 그려 보고 들어가면 true. 줄마다 자리를 미리 잡아 고르는 동안 버튼이 움직이지 않게 함
+    function tryFit(d, sb, k) {
+      app.className = 'd' + d;
+      [['--sb', sb && sb + 'px'], ['--sw', sb && Math.max(50, Math.round(sb * k)) + 'px'], ['--sf', sb && Math.round(sb * .34 + 2) + 'px']].forEach(([n, v]) => { if (v) app.style.setProperty(n, v); else app.style.removeProperty(n); });
+      seat.style.minHeight = rea.style.minHeight = ''; rows.forEach(x => { x.style.minHeight = ''; });
+      let hr = 0; const h = [0, 0, 0];
       for (const [p, cat, reason] of cases) {
         S.hall = p.hall; S.let = p.let; S.num = p.num; S.who = 'err'; S.cat = cat; S.reason = reason; S.ret = null;
         renderSeat(); renderReason(); renderRet();
-        hs = Math.max(hs, seat.offsetHeight); hr = Math.max(hr, rea.offsetHeight);
+        rows.forEach((x, n) => { h[n] = Math.max(h[n], x.offsetHeight); }); hr = Math.max(hr, rea.offsetHeight);
       }
-      seat.style.minHeight = hs + 'px'; rea.style.minHeight = hr + 'px';      // 고르는 동안 아래 버튼이 움직이지 않게
-      const over = [main, ...main.querySelectorAll('.col')].some(x => x.clientHeight && x.scrollHeight > x.clientHeight + 1);
-      if (over) { ok = false; if (d < 5) seat.style.minHeight = rea.style.minHeight = ''; }
+      rows.forEach((x, n) => { x.style.minHeight = h[n] + 'px'; }); rea.style.minHeight = hr + 'px';
+      if (sb && $('list').clientHeight < 48) return false;       // 방금 넣은 기록 한 줄은 온전히 보이게
+      return ![main, ...main.querySelectorAll('.col')].some(x => x.clientHeight && x.scrollHeight > x.clientHeight + 1);
     }
+    let d = 0, ok = false;
+    for (; d <= 5; d++) if (tryFit(d)) { ok = true; break; }
+    const bh = parseInt(getComputedStyle(app).getPropertyValue('--bh'), 10);
+    if (ok && ![88, 82, 76, 70, 65, 60, 56, 52, 48].some(sb => sb > bh && (tryFit(d, sb, 1) || tryFit(d, sb, .84)))) tryFit(d);
     if (!ok) app.classList.add('tall');
     Object.assign(S, keep); renderAll();
   }
