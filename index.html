@@ -3500,6 +3500,33 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     return { start, count: list.length, replaced: last - start + 1, skipped: [...skipped] };
   }
 
+  // 날짜 칸에 날짜 서식이 없으면(46388처럼 숫자로 보임) 글꼴 · 색은 그대로 두고 'mm월 dd일' 서식만 입힘
+  function xlDateFix(st) {
+    const one = (p, n) => [...p.children].find(x => x.localName === n), root = st.documentElement, xfs = one(root, 'cellXfs');
+    const codes = {}; let nf = one(root, 'numFmts'); if (nf) [...nf.children].forEach(x => { codes[x.getAttribute('numFmtId')] = x.getAttribute('formatCode') || ''; });
+    const isDate = (id) => (id >= 14 && id <= 17) || id === 22 || (id >= 27 && id <= 36) || (id >= 50 && id <= 58) || /[ymd]/i.test((codes[id] || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+    const made = new Map(); let fmtId = 0;
+    const fix = (s) => {     // 칸 스타일 번호 → 날짜 서식이 있는 스타일 번호
+      const xf = xfs.children[s] || xfs.children[0]; if (isDate(+(xf.getAttribute('numFmtId') || 0))) return s;
+      if (made.has(s)) return made.get(s);
+      if (!fmtId) {
+        const CODE = 'mm"월"\\ dd"일"'; fmtId = +(Object.keys(codes).find(k => codes[k] === CODE) || 0);
+        if (!fmtId) {
+          fmtId = Math.max(175, ...Object.keys(codes).map(Number)) + 1; codes[fmtId] = CODE;
+          if (!nf) { nf = st.createElementNS(XL_NS, 'numFmts'); root.insertBefore(nf, root.firstChild); }
+          const x = st.createElementNS(XL_NS, 'numFmt'); x.setAttribute('numFmtId', String(fmtId)); x.setAttribute('formatCode', CODE); nf.appendChild(x); nf.setAttribute('count', String(nf.children.length));
+        }
+      }
+      const c = xf.cloneNode(true); c.setAttribute('numFmtId', String(fmtId)); c.setAttribute('applyNumberFormat', '1');
+      xfs.appendChild(c); xfs.setAttribute('count', String(xfs.children.length)); made.set(s, xfs.children.length - 1); return xfs.children.length - 1;
+    };
+    return { col(S, col, sst) {     // 그 열에서 날짜 값(숫자)이 든 칸을 모두 확인. 고친 칸 수를 돌려줌
+      let n = 0;
+      S.rows.forEach((row, r) => { if (r < 2 || typeof xlGet(S, col + r, sst) !== 'number') return; const c = xlCell(S, col + r, false), s = +(c.getAttribute('s') || 0), t = fix(s); if (t !== s) { c.setAttribute('s', String(t)); n++; } });
+      return n;
+    }, get changed() { return made.size > 0; } };
+  }
+
   // OO인원 시트(26인원 · 27인원 …) '수기 입력' 칸과 같은 계산 (AA4:AL4 · AA7:AH7 수식과 동일)
   //  인원: 명렬표에서 입학예정 · 잔여석을 뺀 학생 · 신규/퇴원/강제: 그날 신규 · 퇴원 (퇴원은 강제 제외, 강제는 따로)
   const isForcedLeave = (x) => /강제/.test(x.lreason || '');
@@ -3530,6 +3557,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     return xml.replace(new RegExp(`((?:'|&apos;)${ysName}(?:'|&apos;)!\\$?[A-Z]+\\$?)(\\d+)(:\\$?[A-Z]+\\$?)(\\d+)`, 'g'), (m, a, r1, b, r2) => (+r2 >= oldLast && +r2 < newLast && +r1 <= oldLast) ? `${a}${r1}${b}${newLast + (+r2 - oldLast)}` : m);
   }
 
+  const CL_NEW_MAX = 500;     // 총인원 입학 목록에 넣는 최대 인원
   async function buildCloseXlsx(buf, D, day) {
     const JSZip = await loadJSZip();
     const zip = await JSZip.loadAsync(buf);
@@ -3581,9 +3609,18 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const nw = xlAppendDay(S['신규'], sst, daySer, D.new, [...base, ['L', x => x.prev], ['M', x => x.inflow], ['N', x => x.change]]);
     const lf = xlAppendDay(S['퇴원'], sst, daySer, D.left, [...base, ['K', x => x.lreason], ['L', x => x.lmove], ['M', x => x.ldetail]]);
     [['신규', nw], ['퇴원', lf]].forEach(([n, r]) => { if (r.skipped.length) warn.push(`${n} 시트 ${r.skipped.join(', ')}열에 수식이 있어 그 칸은 건너뛰었어요.`); });
-    // 새해 첫 마감(누적 신규가 비어 있던 파일): 전원이 신규라 총인원 입학 목록은 비워 둠
+    // 등원일 · 퇴원일: 기준 파일에서 날짜 서식이 빠져 있어도 날짜로 보이게 (예전 줄까지)
+    if (zip.file('xl/styles.xml')) {
+      const st = xlParse(await read('xl/styles.xml')), fx = xlDateFix(st);
+      ['신규', '퇴원'].forEach(n => fx.col(S[n], 'B', sst));
+      if (fx.changed) zip.file('xl/styles.xml', xlOut(st));
+    }
+    // 새해 첫 마감 = 누적 신규가 비어 있던 파일 (퇴원률 시작 인원 계산에 씀)
     const fresh = nw.start === 2;
-    fillList(['D', 'E', 'F', 'G', 'H', 'I'], fresh ? [] : D.new, [x => x.grade, x => x.name, x => x.cls, x => x.teacher, x => x.prev, x => x.change]);
+    // 총인원 입학 목록: 오픈 날처럼 거의 전원이 신규면 목록이 표를 넘쳐서 비워 둠
+    const newSkip = D.new.length > CL_NEW_MAX;
+    if (newSkip) warn.push(`신규가 ${D.new.length}명이라 총인원 입학 목록은 비워 뒀어요 (${CL_NEW_MAX}명까지 넣어요). 전체 명단은 신규 시트에 있어요.`);
+    fillList(['D', 'E', 'F', 'G', 'H', 'I'], newSkip ? [] : D.new, [x => x.grade, x => x.name, x => x.cls, x => x.teacher, x => x.prev, x => x.change]);
     const af1 = xlGet(T, 'AF1', sst);
     if (typeof af1 === 'number' && xlIso(af1).slice(0, 4) !== day.slice(0, 4)) warn.push(`총인원 AF1(그해 1월 1일)이 ${xlIso(af1)}이라 작년 비교가 맞지 않아요. ${day.slice(0, 4)}년 양식인지 확인해 주세요.`);
     // 그해 인원 시트: 그날 줄에 수기 입력 값 넣기 (줄이 없으면 날짜 줄을 이어 붙임)
@@ -3928,7 +3965,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         const { blob, report } = await buildCloseXlsx(await clBaseBuf(bc), R, day); fresh = report.fresh;
         C.results.push({ kind: 'close', name: clName(bc, 'close', day, test), blob });
         lines.push(`마감보고: 명렬 ${report.roster}줄 · 신규 ${report.nw.count}줄 · 퇴원 ${report.lf.count}줄${report.nw.replaced || report.lf.replaced ? ' (같은 날짜 줄은 바꿔 씀)' : ''} · 기준 ${report.prevDay ? clFmt(report.prevDay) + ' 파일' : '기본 양식'}`);
-        if (report.p26) { const q = report.p26; if (fresh) lines.push('새해 첫 마감이에요. 총인원 입학 목록은 비워 두고, 퇴원률 시작 인원은 전달에서 이어받지 않았어요.'); lines.push(`${q.name} ${q.row}행: 반별 ${q.D + q.E + q.F + q.G + q.H + q.I + q.J + q.K}명 · 학년별 N수 ${q.M} · 고3 ${q.N} · 고2 ${q.O} · 고1 ${q.P} · 남 ${q.R} · 여 ${q.S} · 신규 재/N ${q.T}/${q.U} · 퇴원 재/N ${q.V}/${q.W} · 강제 재/N ${q.X}/${q.Y}`); }
+        if (report.p26) { const q = report.p26; if (fresh) lines.push('새해 첫 마감이라 퇴원률 시작 인원은 전달에서 이어받지 않았어요.'); lines.push(`${q.name} ${q.row}행: 반별 ${q.D + q.E + q.F + q.G + q.H + q.I + q.J + q.K}명 · 학년별 N수 ${q.M} · 고3 ${q.N} · 고2 ${q.O} · 고1 ${q.P} · 남 ${q.R} · 여 ${q.S} · 신규 재/N ${q.T}/${q.U} · 퇴원 재/N ${q.V}/${q.W} · 강제 재/N ${q.X}/${q.Y}`); }
         warns.push(...report.warn);
       } else {
         C.results.push({ kind: 'close', name: clName(null, 'close', day, test), blob: await clSimpleClose(R, day), simple: true });
