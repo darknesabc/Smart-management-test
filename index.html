@@ -4051,9 +4051,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   //  종류: 마감일 12 · 1 · 2월 = 고1~고3 윈터 · N수 우선 / 3월부터 모두 정규반 (12월은 다음 해 것)
   //  엑셀: 종류마다 등록한 양식의 머리글 아래에 학생을 한 줄씩. 다른 시트 · 서식은 그대로
   const AD_KINDS = { winter: '윈터', first: '우선', regular: '정규반' };
-  const AD_FIELDS = { name: '이름', seat: '좌석', teacher: '담임', tphone: '담임 연락처', grade: '학년', cls: '반', id: '학번', school: '학교', gender: '성별', pphone: '학부모 연락처', phone: '학생 연락처', kind: '종류 (윈터 · 우선 · 정규반)', no: '번호 (1, 2, 3 …)' };
+  const AD_FIELDS = { to: '받는 사람 번호 (학부모 · 학생, 받을 때 고름)', who: '받는 사람 (학부모 / 학생)', name: '이름', seat: '좌석', teacher: '담임', tphone: '담임 연락처', grade: '학년', cls: '반', id: '학번', school: '학교', gender: '성별', pphone: '학부모 연락처', phone: '학생 연락처', kind: '종류 (윈터 · 우선 · 정규반)', no: '번호 (1, 2, 3 …)' };
   const AD_GUESS = [['tphone', /^(담임|선생님|교사).*(연락처|번호|전화|휴대폰|핸드폰|hp)/i], ['pphone', /(학부모|부모|보호자|어머니|모친).*(연락처|번호|전화|휴대폰|핸드폰|hp)/i], ['phone', /학생.*(연락처|번호|전화|휴대폰|핸드폰|hp)/i],
-    ['name', /^(이름|성명|학생명|학생이름|학생)$/], ['seat', /^(좌석|자리)(번호|코드)?$/], ['teacher', /^담임(명|이름|선생님|교사)?$/], ['id', /^학번$/], ['grade', /^학년$/], ['cls', /^(반|학반)$/], ['school', /^학교(명)?$/], ['gender', /^성별$/], ['no', /^(no\.?|번호|순번|연번)$/i]];
+    ['name', /^(이름|성명|학생명|학생이름|학생)$/], ['seat', /^(좌석|자리)(번호|코드)?$/], ['teacher', /^담임(명|이름|선생님|교사)?$/], ['id', /^학번$/], ['grade', /^학년$/], ['cls', /^(반|학반)$/], ['school', /^학교(명)?$/], ['gender', /^성별$/], ['to', /^(전화번호|수신번호|수신자번호|받는번호|받는사람번호|휴대폰|휴대폰번호|휴대전화|휴대전화번호|핸드폰|핸드폰번호|연락처)(수신번호|필수)?$/], ['no', /^(no\.?|번호|순번|연번)$/i]];
   const AD_VARS = { '이름': 'name', '좌석': 'seat', '담임': 'teacher', '담임연락처': 'tphone', '학년': 'grade', '반': 'cls' };
   // 샘플: 저장한 문구가 없을 때 수정 창에만 보임. 저장해야 복사할 수 있음
   const adSample = (kind, day) => `[러셀대치 바른공부 자습전용관]\n\n${adYear(day)} ${AD_KINDS[kind]} 입학 안내\n\n{이름} 학생의 자습전용관 좌석과 담임을 안내드립니다.\n\n- 좌석: {좌석}\n- 담임: {담임}\n- 담임 연락처: {담임연락처}\n\n(여기에 안내할 내용을 적어 주세요)`;
@@ -4073,6 +4073,24 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const adPicked = (kind) => adList(kind).filter(r => !r.sent && !AD.off.has(r.id));
   const adFill = (body, r) => String(body || '').replace(/\{\s*([^{}]+?)\s*\}/g, (m, k) => { const f = AD_VARS[k.replace(/\s/g, '')]; return f ? String(r[f] ?? '') : m; });
   const adBadVars = (body) => [...new Set([...String(body || '').matchAll(/\{\s*([^{}]+?)\s*\}/g)].map(m => m[1]).filter(k => !AD_VARS[k.replace(/\s/g, '')]))];
+  // 받는 사람: 번호 칸이 하나인 양식은 받을 때 학부모 / 학생 / 둘 다를 고름 (둘 다 = 한 학생 두 줄, 번호가 같으면 한 줄)
+  //  학부모 칸과 학생 칸이 따로 있는 양식은 한 줄에 둘 다 들어가므로 고르지 않음
+  const AD_TO = { both: '학부모 + 학생', pphone: '학부모만', phone: '학생만' };
+  const adTo = () => { const v = ls.get('workAdmitTo', 'both'); return AD_TO[v] ? v : 'both'; };
+  const adToCol = (map) => { const c = Object.values((map && map.cols) || {}); if (c.includes('to')) return 'to'; const o = ['pphone', 'phone'].filter(f => c.includes(f)); return o.length === 1 ? o[0] : ''; };
+  const adDigits = (v) => String(v || '').replace(/\D/g, '');
+  function adRows(list, map) {
+    const col = adToCol(map); if (!col) return list;
+    const mode = adTo(), out = [];
+    list.forEach(r => {
+      const seen = new Set();
+      [['pphone', '학부모'], ['phone', '학생']].forEach(([f, who]) => {
+        const g = adDigits(r[f]); if ((mode !== 'both' && mode !== f) || g.length < 8 || seen.has(g)) return;
+        seen.add(g); out.push({ ...r, [col]: r[f], who });
+      });
+    });
+    return out;
+  }
   async function loadAdmit(force) {
     if (!S.cl.data) return;
     const ids = adAll().map(x => String(x.id ?? '')).filter(Boolean), key = ids.join();
@@ -4099,7 +4117,14 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const w = [];
     if (odd.length) w.push(`학년이 고1~고3 · N수가 아니라 어디에도 안 들어간 학생 ${odd.length}명: ${odd.map(x => `${esc(x.seat)} ${esc(x.name)}${x.grade ? ` (${esc(x.grade)})` : ' (학년 빈칸)'}`).join(', ')} → 층 탭에서 학년을 고치고 [명렬 갱신]`);
     if (need.length) w.push(`연락처가 없는 담임 ${need.length}명: ${need.map(esc).join(', ')} → [담임 연락처]에서 넣어 주세요`);
-    [['seat', '좌석'], ['teacher', '담임']].concat(cols.includes('pphone') ? [['pphone', '학부모 연락처']] : [], cols.includes('phone') ? [['phone', '학생 연락처']] : []).forEach(([f, l]) => { const n = lack(f); if (n) w.push(`${l}이(가) 비어 있는 학생 ${n}명`); });
+    const toCol = adToCol(t.map), lines = adRows(pick, t.map);
+    if (toCol) {
+      const no = (f) => adDigits(f).length < 8, nm = (l) => l.slice(0, 10).map(r => `${esc(r.seat)} ${esc(r.name)}`).join(', ') + (l.length > 10 ? ` 외 ${l.length - 10}명` : '');
+      const has = new Set(lines.map(r => r.id)), out = pick.filter(r => !has.has(r.id));
+      if (out.length) w.push(`${adTo() === 'both' ? '' : AD_TO[adTo()].replace('만', '') + ' '}번호가 없어 엑셀에서 빠지는 학생 ${out.length}명: ${nm(out)}`);
+      if (adTo() === 'both') [['pphone', '학부모', '학생'], ['phone', '학생', '학부모']].forEach(([f, l, o]) => { const q = pick.filter(r => has.has(r.id) && no(r[f])); if (q.length) w.push(`${l} 번호가 없어 ${o}에게만 가는 학생 ${q.length}명: ${nm(q)}`); });
+    }
+    [['seat', '좌석'], ['teacher', '담임']].concat(!toCol && cols.includes('pphone') ? [['pphone', '학부모 연락처']] : [], !toCol && cols.includes('phone') ? [['phone', '학생 연락처']] : []).forEach(([f, l]) => { const n = lack(f); if (n) w.push(`${l}이(가) 비어 있는 학생 ${n}명`); });
     const bad = adBadVars(body); if (bad.length) w.push(`문자 내용에 모르는 자리가 있어요: ${bad.map(v => esc(`{${v}}`)).join(', ')}`);
     const red = (v) => v ? esc(v) : '<span style="color:var(--late)">비어 있음</span>';
     box.innerHTML = head + `<div class="toolbar" style="margin:0 0 8px"><div class="pills">${kinds.map(q => `<button type="button" data-adk="${q}" class="${q === k ? 'on' : ''}" aria-pressed="${q === k}" style="padding:0 12px">${AD_KINDS[q]} ${adList(q).length}명</button>`).join('')}</div>
@@ -4109,10 +4134,11 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       <div class="cl-base"><b>엑셀 양식</b>${t.path ? `<span class="ok">${esc(t.name)}</span> <small style="color:var(--mute)">${esc(t.form_by || '')} ${esc(t.form_at || '')} 등록</small>` : '<span class="warn">아직 없어요</span>'}
         <span class="cl-base-acts"><label class="btn-line">${t.path ? '양식 바꾸기' : '양식 등록'}<input type="file" accept=".xlsx,.xls" class="sr" data-adform></label></span></div>
       ${w.length ? `<p class="sms-note warn" style="margin:8px 0 0">${w.join('<br>')}</p>` : ''}
+      ${toCol ? `<div class="cl-base"><b>받는 사람</b><div class="pills">${Object.entries(AD_TO).map(([v, l]) => `<button type="button" data-adto="${v}" class="${v === adTo() ? 'on' : ''}" aria-pressed="${v === adTo()}" style="padding:0 12px">${l}</button>`).join('')}</div>${adTo() === 'both' ? '<small style="color:var(--mute)">한 학생이 두 줄로 들어가요</small>' : ''}</div>` : ''}
       <div class="toolbar" style="margin:10px 0">
-        <span style="font-weight:700">고른 학생 ${pick.length}명</span>${sentN ? `<small style="color:var(--mute)">보냄 ${sentN}명은 빼요</small>` : ''}
+        <span style="font-weight:700">고른 학생 ${pick.length}명${toCol ? ` · 엑셀 ${lines.length}줄` : ''}</span>${sentN ? `<small style="color:var(--mute)">보냄 ${sentN}명은 빼요</small>` : ''}
         <button type="button" class="btn-line" data-ada="sent" style="margin-left:auto" ${pick.length ? '' : 'disabled'}>고른 학생 보냄 표시</button>
-        <button type="button" class="btn-dark" data-ada="xlsx" ${pick.length && t.path && !AD.busy ? '' : 'disabled'}>${AD.busy ? '만드는 중…' : `${AD_KINDS[k]} 엑셀 내려받기`}</button></div>
+        <button type="button" class="btn-dark" data-ada="xlsx" ${lines.length && t.path && !AD.busy ? '' : 'disabled'}>${AD.busy ? '만드는 중…' : `${AD_KINDS[k]} 엑셀 내려받기`}</button></div>
       ${list.length ? `<div class="tbox" style="max-height:440px"><table class="sheet"><thead><tr><th><input type="checkbox" data-adall aria-label="모두 고르기" ${pick.length && pick.length === list.length - sentN ? 'checked' : ''}></th>${['좌석', '이름', '학년', '반', '담임', '담임 연락처', ''].map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr>
         <td><input type="checkbox" data-adid="${esc(r.id)}" aria-label="${esc(r.name)} 고르기" ${r.sent ? 'disabled' : AD.off.has(r.id) ? '' : 'checked'}></td><td class="num"><b>${red(r.seat)}</b></td><td><b>${esc(r.name)}</b></td><td>${red(r.grade)}</td><td>${esc(r.cls)}</td><td>${red(r.teacher)}</td><td class="num">${red(r.tphone)}</td>
         <td>${r.sent ? `<span class="st">보냄 ${esc(r.sent.at)} ${esc(r.sent.by)}</span> <button type="button" class="btn-line" style="min-height:32px" data-adundo="${esc(r.id)}">취소</button>` : `<button type="button" class="btn-line" style="min-height:32px" data-adcopy="${esc(r.id)}" ${body ? '' : 'disabled'}>문자 복사</button>`}</td></tr>`).join('')}</tbody></table></div>` : `<div style="padding:16px;color:var(--sub)">${AD_KINDS[k]} 대상인 입학예정 학생이 없어요.</div>`}`;
@@ -4243,13 +4269,13 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     return { blob: await B.zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: XL_MIME }), skip };
   }
   async function adDownload() {
-    const k = AD.kind, day = S.cl.day, t = (AD.data.tpl || {})[k] || {}, rows = adPicked(k); if (AD.busy || !t.path || !rows.length) return;
+    const k = AD.kind, day = S.cl.day, t = (AD.data.tpl || {})[k] || {}, rows = adRows(adPicked(k), t.map), cnt = new Set(rows.map(r => r.id)).size, toCol = adToCol(t.map); if (AD.busy || !t.path || !rows.length) return;
     AD.busy = true; renderAdmit();
     try {
       const { data, error } = await db.storage.from(CL_BUCKET).download(t.path); if (error) throw new Error('엑셀 양식을 받지 못했어요: ' + (error.message || ''));
       const { blob, skip } = await adBuild(await data.arrayBuffer(), t.map, rows);
-      clDownload({ blob, name: `${adTitle(k, day)}_${day.replace(/-/g, '')}.xlsx` });
-      toast(`${AD_KINDS[k]} ${rows.length}명 엑셀을 내려받았어요. 문자를 보낸 뒤 [보냄 표시]를 눌러 주세요.${skip ? ` (수식이 있는 칸 ${skip}개는 안 바꿈)` : ''}`);
+      clDownload({ blob, name: `${adTitle(k, day)}${toCol ? `_${AD_TO[adTo()].replace(/ /g, '')}` : ''}_${day.replace(/-/g, '')}.xlsx` });
+      toast(`${AD_KINDS[k]} ${cnt}명${rows.length !== cnt ? `(${rows.length}줄)` : ''} 엑셀을 내려받았어요. 문자를 보낸 뒤 [보냄 표시]를 눌러 주세요.${skip ? ` (수식이 있는 칸 ${skip}개는 안 바꿈)` : ''}`);
     } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '만들지 못했어요.'), { err: true }); }
     AD.busy = false; renderAdmit();
   }
@@ -4268,11 +4294,12 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   $('clAdmit').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.adk) { AD.kind = b.dataset.adk; return renderAdmit(); }
+    if (b.dataset.adto) { ls.set('workAdmitTo', b.dataset.adto); return renderAdmit(); }
     if (b.dataset.adcopy) { const r = adList(AD.kind).find(x => x.id === b.dataset.adcopy); return r && copyText(adFill(AD.data.tpl[AD.kind].body, r), `${r.name} 학생 문자를 복사했어요.`); }
     if (b.dataset.adundo) return adSent([b.dataset.adundo], false);
     const a = b.dataset.ada;
     if (a === 'body') adEditBody(); else if (a === 'copy') copyText(AD.data.tpl[AD.kind].body, `${AD_KINDS[AD.kind]} 문구를 복사했어요. {이름} 같은 자리는 그대로예요.`); else if (a === 'phones') adEditPhones(); else if (a === 'xlsx') adDownload();
-    else if (a === 'sent') { const p = adPicked(AD.kind); if (confirm(`${AD_KINDS[AD.kind]} ${p.length}명을 '보냄'으로 표시할까요?\n다음 엑셀부터 빠져요. (취소할 수 있어요)`)) adSent(p.map(r => r.id), true); }
+    else if (a === 'sent') { const p = adPicked(AD.kind), m = ((AD.data.tpl || {})[AD.kind] || {}).map, no = p.length - new Set(adRows(p, m).map(r => r.id)).size; if (confirm(`${AD_KINDS[AD.kind]} ${p.length}명을 '보냄'으로 표시할까요?${no ? `\n이 중 ${no}명은 번호가 없어 엑셀에 안 들어가요. 따로 알리지 않았다면 체크를 풀어 주세요.` : ''}\n다음 엑셀부터 빠져요. (취소할 수 있어요)`)) adSent(p.map(r => r.id), true); }
   });
 
   // ---------- 등원 현황 ----------
@@ -5775,6 +5802,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['마감을 하루 빠뜨렸어요.', '기준 파일과 마감일 사이에 빈 날이 있으면, **그 사이 신규 · 퇴원은 누적에 안 들어가요.** 받은 엑셀에 직접 채우고, 다음 날 [다른 파일 고르기]로 그 파일을 골라 주세요.'],
         ['신규나 퇴원 학생이 안 나와요.', '시트의 층 탭에서 신규는 **상태**, 퇴원은 **퇴원일**을 확인하고 [명렬 갱신]을 다시 눌러 주세요.'],
         ['안내문자가 여기서 바로 나가요?', '아니요. **엑셀만 만들어요.** 문자 프로그램에 올려서 보내 주세요.'],
+        ['안내문자를 학생에게도 보낼 수 있어요?', '네. 엑셀을 받기 전에 **받는 사람**에서 학부모 + 학생 · 학부모만 · 학생만 중에 골라요. 둘 다 고르면 한 학생이 두 줄로 들어가요.'],
         ['안내문자를 보낸 학생은 어떻게 표시해요?', '[고른 학생 보냄 표시]를 누르면 다음 엑셀에서 빠져요. 잘못 눌렀으면 옆의 [취소]를 누르면 돼요.'],
         ['윈터 · 우선 · 정규반은 어떻게 나눠요?', '마감일이 12~2월이면 **고1~고3은 윈터, N수는 우선**이고 3월부터는 모두 정규반이에요.'],
       ],
