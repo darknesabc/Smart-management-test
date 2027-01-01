@@ -4418,9 +4418,11 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }
 
   // ---------- 주간 엑셀 (월~일 · 출석부 · 순찰일지 · 교육점수) ----------
-  //  새 SQL 없음: 화면이 쓰는 함수를 날짜마다 불러서 모아요. 지금 고른 층만 · 탭 권한이 있는 것만 · 연락처 · 학번 · 사유 글은 안 넣음
+  //  새 SQL 없음: 화면이 쓰는 함수를 날짜마다 불러서 모아요. 지금 고른 층, 또는 전층(3~7층, 관리자 · 부원장만) · 탭 권한이 있는 것만 · 연락처 · 학번 · 사유 글은 안 넣음
   const WK_KINDS = [['att', '출석부'], ['sleep', '순찰일지'], ['edu', '교육점수']];
-  const WK = { mon: null, on: {}, t: '', busy: false, msg: '' };
+  const WK = { mon: null, on: {}, t: '', all: false, busy: false, stop: false, msg: '' };
+  const wkFloors = () => FLOORS.filter(f => f !== SAMPLE_FLOOR);            // 샘플 층은 전층에서 뺌
+  const wkAllOk = () => !!S.isAdmin || S.job === '부원장';                     // 전층을 한 파일로 받을 수 있는 사람 (넓히려면 여기만)
   const wkMonOf = (d) => addDays(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7));
   const wkCan = () => WK_KINDS.filter(k => tabAllowed(k[0]));
   let exceljsP = null;
@@ -4431,60 +4433,75 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   document.querySelectorAll('[data-wk]').forEach(b => { b.onclick = () => openWeekXlsx(b.dataset.wk); });
   function openWeekXlsx(kind) {
     if (!S.data || WK.busy) return;
-    WK.mon = wkMonOf(S.day > S.today ? S.today : S.day); WK.on = { [kind]: true }; WK.t = ''; WK.msg = '';
+    WK.mon = wkMonOf(S.day > S.today ? S.today : S.day); WK.on = { [kind]: true }; WK.t = ''; WK.all = false; WK.msg = '';
     wkDraw();
   }
   function wkDraw() {
-    const d = $('smsDlg'), sun = addDays(WK.mon, 6), can = wkCan(), last = WK.mon >= wkMonOf(S.today), dis = WK.busy ? 'disabled' : '';
+    const d = $('smsDlg'), sun = addDays(WK.mon, 6), can = wkCan(), last = WK.mon >= wkMonOf(S.today), dis = WK.busy ? 'disabled' : '', fl = wkFloors(), rng = `${fl[0]}~${fl[fl.length - 1]}층`;
+    if (!wkAllOk()) WK.all = false;
     const ts = [...new Set(S.rows.filter(r => !r.empty && r.teacher).map(r => r.teacher))].sort();
-    d.innerHTML = stShell(`${S.floor}층 · 월요일~일요일`, '주간 엑셀 받기', `
+    d.innerHTML = stShell(`${WK.all ? `전층 (${rng})` : S.floor + '층'} · 월요일~일요일`, '주간 엑셀 받기', `
+      ${wkAllOk() ? `<div class="toolbar" style="justify-content:center"><div class="seg" role="group" aria-label="층"><button type="button" data-wka="0" class="${WK.all ? '' : 'on'}" aria-pressed="${!WK.all}" ${dis}>${S.floor}층만</button><button type="button" data-wka="1" class="${WK.all ? 'on' : ''}" aria-pressed="${WK.all}" ${dis}>전층 (${rng})</button></div></div>` : ''}
       <div class="toolbar" style="justify-content:center"><button type="button" class="icon-btn" data-wkm="-7" aria-label="전주" ${dis}>‹</button><b class="num">${dayLabel(WK.mon)} ~ ${dayLabel(sun)}</b><button type="button" class="icon-btn" data-wkm="7" aria-label="다음 주" ${last || WK.busy ? 'disabled' : ''}>›</button></div>
       <div class="toolbar">${can.map(([k, n]) => `<label class="chk"><input type="checkbox" data-wkk="${k}" ${WK.on[k] ? 'checked' : ''} ${dis}> ${n}</label>`).join('')}
-        <label class="ctl">담임 <select data-wkt ${dis}><option value="">전체</option>${ts.map(t => `<option ${t === WK.t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
-      <p class="sms-note" style="margin:0">고른 것마다 시트로 나눠 파일 하나로 받아요. 출석부는 교시별 표와 한 줄 요약, 두 장이에요.${last ? ' 이번 주는 지금까지 기록만 들어가요 (출석부의 스케줄은 일요일까지).' : ''}<br>학생 이름이 들어가는 파일이에요. 업무용으로만 쓰고, 다 쓴 파일은 지워 주세요.</p>
-      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="meta2" role="status" style="margin-right:auto">${esc(WK.msg)}</span><button type="button" class="btn-line" data-x ${dis}>닫기</button><button type="button" class="btn-dark" data-wkgo ${WK.busy || !can.some(([k]) => WK.on[k]) ? 'disabled' : ''}>${WK.busy ? '만드는 중…' : '엑셀 받기'}</button></div>`, 560);
+        ${WK.all ? '' : `<label class="ctl">담임 <select data-wkt ${dis}><option value="">전체</option>${ts.map(t => `<option ${t === WK.t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`}</div>
+      <p class="sms-note" style="margin:0">고른 것마다 시트로 나눠 파일 하나로 받아요. 출석부는 교시별 표와 한 줄 요약, 두 장이에요.${WK.all ? ' <b>전층은 층마다 시트를 나눠 담고, 불러올 것이 많아 시간이 더 걸려요.</b> 받는 동안 이 창을 그대로 두세요.' : ''}${last ? ' 이번 주는 지금까지 기록만 들어가요 (출석부의 스케줄은 일요일까지).' : ''}<br>학생 이름이 들어가는 파일이에요. 업무용으로만 쓰고, 다 쓴 파일은 지워 주세요.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="meta2" role="status" style="margin-right:auto">${esc(WK.msg)}</span><button type="button" class="btn-line" data-x>${WK.busy ? '그만 받기' : '닫기'}</button><button type="button" class="btn-dark" data-wkgo ${WK.busy || !can.some(([k]) => WK.on[k]) ? 'disabled' : ''}>${WK.busy ? '만드는 중…' : '엑셀 받기'}</button></div>`, 560);
     d.classList.remove('hidden');
     d.onclick = (e) => {
-      if (WK.busy) return;
+      if (WK.busy) { if (e.target.closest('[data-x]')) { WK.stop = true; const el = d.querySelector('[role=status]'); if (el) el.textContent = '멈추는 중…'; } return; }
+      const a = e.target.closest('[data-wka]'); if (a) { WK.all = a.dataset.wka === '1'; WK.t = ''; WK.msg = ''; return wkDraw(); }
       if (e.target === d || e.target.closest('[data-x]')) return stClose();
       const m = e.target.closest('[data-wkm]'); if (m) { WK.mon = addDays(WK.mon, +m.dataset.wkm); WK.msg = ''; return wkDraw(); }
       if (e.target.closest('[data-wkgo]')) wkMake();
     };
     d.querySelectorAll('[data-wkk]').forEach(c => { c.onchange = () => { WK.on[c.dataset.wkk] = c.checked; wkDraw(); }; });
-    d.querySelector('[data-wkt]').onchange = (e) => { WK.t = e.target.value; };
+    const ws = d.querySelector('[data-wkt]'); if (ws) ws.onchange = (e) => { WK.t = e.target.value; };
   }
   async function wkMake() {
-    const floor = S.floor, mon = WK.mon, t = WK.t, kinds = wkCan().filter(([k]) => WK.on[k]).map(k => k[0]);
-    const say = (m) => { WK.msg = m; const el = $('smsDlg').querySelector('[role=status]'); if (el) el.textContent = m; };
-    const call = async (fn, args) => { const { data, error } = await db.rpc(fn, args); if (error) throw error; return data; };
-    WK.busy = true; WK.msg = '도구를 불러오는 중…'; wkDraw();
+    const all = WK.all && wkAllOk(), floors = all ? wkFloors() : [S.floor], mon = WK.mon, t = all ? '' : WK.t, kinds = wkCan().filter(([k]) => WK.on[k]).map(k => k[0]);
+    const say = (m) => { if (WK.stop) return; WK.msg = m; const el = $('smsDlg').querySelector('[role=status]'); if (el) el.textContent = m; };
+    const stopped = () => { if (WK.stop) throw Object.assign(new Error('받기를 멈췄어요.'), { stop: true }); };
+    const call = async (fn, args) => {      // 전층은 100번 넘게 불러서, 잠깐 실패하면 한 번 더
+      for (let n = 0; ; n++) { stopped(); const { data, error } = await db.rpc(fn, args); if (!error) return data; if (n || !all) throw error; await new Promise(z => setTimeout(z, 1500)); }
+    };
+    WK.busy = true; WK.stop = false; WK.msg = '도구를 불러오는 중…'; wkDraw();
     try {
-      const X = await loadExcelJS();
-      const today = S.today, now = currentPeriodIdx();
-      const days = Array.from({ length: 7 }, (_, i) => { const day = addDays(mon, i); return { day, open: day < today ? 7 : day === today ? now : -1, rows: {}, att: {}, sch: {}, ex: {}, sl: {} }; });
-      if (kinds.includes('att') || kinds.includes('sleep')) for (const D of days) {
-        if (D.open < 0 && !kinds.includes('att')) continue;      // 앞으로 올 날은 출석부의 주간 스케줄에만 필요
-        say(`${dayLabel(D.day)} 불러오는 중…`);
-        const a = { p_day: D.day, p_floor: floor };
-        const [sh, ex, sl] = await Promise.all([call('work_sheet', a), kinds.includes('att') && D.open >= 0 ? call('work_day_extras', a) : null, kinds.includes('sleep') && D.open >= 0 ? call('work_sleep_day', a) : null]);
-        (sh.students || []).forEach(s => { D.rows[s.student_id] = { id: s.student_id, seat: s.seat_no || '', name: s.name || '', teacher: s.teacher || '', status: s.status || '', left: !!s.left, gender: s.gender || '', grade: s.grade || '' }; });
-        (sh.att || []).forEach(x => { D.att[x.student_id] = x.codes || '33333333'; });
-        (sh.sched || []).forEach(x => { ((D.sch[x.student_id] ||= {})[x.period - 1] ||= []).push(x.title || '스케줄'); });
-        D.ex = ex ? buildExtras(ex, D.day) : {}; D.sl = sl || {};
-        // 이 층에서 한 명도 출석 · 지각이 없는 교시 = 출결을 안 찍은 교시 (53단계와 같은 생각) → 결석으로 세지 않음
-        D.taken = PT.map((p, i) => Object.keys(D.rows).some(id => ['1', '2'].includes((D.att[id] || '')[i])));
+      const X = await loadExcelJS(), wb = new X.Workbook();
+      for (const [n, floor] of floors.entries()) {      // 한 층씩 차례로 (한꺼번에 부르면 다른 선생님 화면이 느려질 수 있음)
+        const pre = all ? `${floor}층 (${n + 1}/${floors.length}) · ` : '', { days, edu } = await wkLoad(floor, mon, kinds, call, (m) => say(pre + m));
+        say(pre + '엑셀 만드는 중…'); await new Promise(z => setTimeout(z, 30)); stopped();
+        const c = { wb, floor, mon, t, days, pre: all ? `${floor}층 ` : '', tab: all ? { argb: 'FF' + ['2563EB', '16A34A', 'EA580C', '9333EA', 'DC2626'][n % 5] } : null };
+        if (kinds.includes('att')) { wkAttLong(c); wkAttSheet(c); }
+        if (kinds.includes('sleep')) wkSleepSheet(c);
+        if (kinds.includes('edu')) wkEduSheet(c, edu);
       }
-      const months = kinds.includes('edu') ? [...new Set(days.filter(D => D.open >= 0).map(D => edMonthOf(D.day)))] : [], edu = [];
-      for (const m of months) { say(`${+m.slice(5, 7)}월 교육점수 불러오는 중…`); edu.push({ m, data: await call('work_edu_month', { p_month: m, p_floor: floor, p_cum: EDU_CUM }) }); }
-      say('엑셀 만드는 중…');
-      const wb = new X.Workbook(), c = { wb, floor, mon, t, days };
-      if (kinds.includes('att')) { wkAttLong(c); wkAttSheet(c); }
-      if (kinds.includes('sleep')) wkSleepSheet(c);
-      if (kinds.includes('edu')) wkEduSheet(c, edu);
+      say('파일로 저장하는 중…'); await new Promise(z => setTimeout(z, 30)); stopped();
       const buf = await wb.xlsx.writeBuffer(), nm = kinds.length === 1 ? WK_KINDS.find(k => k[0] === kinds[0])[1] : '주간기록';
-      clDownload({ blob: new Blob([buf], { type: XL_MIME }), name: `${floor}층_${nm}_${mon}~${addDays(mon, 6).slice(5)}${t ? '_' + t.replace(/[\\/:*?"<>|]/g, '') : ''}.xlsx` });
-      WK.busy = false; WK.msg = ''; stClose(); toast('주간 엑셀을 내려받았어요.');
-    } catch (e) { WK.busy = false; WK.msg = ''; if (!$('smsDlg').classList.contains('hidden')) wkDraw(); toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '만들지 못했어요.'), { err: true }); }
+      stopped();
+      clDownload({ blob: new Blob([buf], { type: XL_MIME }), name: `${all ? '전층' : floors[0] + '층'}_${nm}_${mon}~${addDays(mon, 6).slice(5)}${t ? '_' + t.replace(/[\\/:*?"<>|]/g, '') : ''}.xlsx` });
+      WK.busy = false; WK.msg = ''; stClose(); toast(`${all ? '전층 ' : ''}주간 엑셀을 내려받았어요.`);
+    } catch (e) { WK.busy = false; WK.msg = ''; if (!$('smsDlg').classList.contains('hidden')) wkDraw(); toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '만들지 못했어요.'), { err: !e.stop }); }
+  }
+  // 한 층 한 주 자료: 날짜마다 work_sheet · work_day_extras · work_sleep_day, 달마다 work_edu_month
+  async function wkLoad(floor, mon, kinds, call, say) {
+    const today = S.today, now = currentPeriodIdx();
+    const days = Array.from({ length: 7 }, (_, i) => { const day = addDays(mon, i); return { day, open: day < today ? 7 : day === today ? now : -1, rows: {}, att: {}, sch: {}, ex: {}, sl: {} }; });
+    if (kinds.includes('att') || kinds.includes('sleep')) for (const D of days) {
+      if (D.open < 0 && !kinds.includes('att')) continue;      // 앞으로 올 날은 출석부의 주간 스케줄에만 필요
+      say(`${dayLabel(D.day)} 불러오는 중…`);
+      const a = { p_day: D.day, p_floor: floor };
+      const [sh, ex, sl] = await Promise.all([call('work_sheet', a), kinds.includes('att') && D.open >= 0 ? call('work_day_extras', a) : null, kinds.includes('sleep') && D.open >= 0 ? call('work_sleep_day', a) : null]);
+      (sh.students || []).forEach(s => { D.rows[s.student_id] = { id: s.student_id, seat: s.seat_no || '', name: s.name || '', teacher: s.teacher || '', status: s.status || '', left: !!s.left, gender: s.gender || '', grade: s.grade || '' }; });
+      (sh.att || []).forEach(x => { D.att[x.student_id] = x.codes || '33333333'; });
+      (sh.sched || []).forEach(x => { ((D.sch[x.student_id] ||= {})[x.period - 1] ||= []).push(x.title || '스케줄'); });
+      D.ex = ex ? buildExtras(ex, D.day) : {}; D.sl = sl || {};
+      // 이 층에서 한 명도 출석 · 지각이 없는 교시 = 출결을 안 찍은 교시 (53단계와 같은 생각) → 결석으로 세지 않음
+      D.taken = PT.map((p, i) => Object.keys(D.rows).some(id => ['1', '2'].includes((D.att[id] || '')[i])));
+    }
+    const months = kinds.includes('edu') ? [...new Set(days.filter(D => D.open >= 0).map(D => edMonthOf(D.day)))] : [], edu = [];
+    for (const m of months) { say(`${+m.slice(5, 7)}월 교육점수 불러오는 중…`); edu.push({ m, data: await call('work_edu_month', { p_month: m, p_floor: floor, p_cum: EDU_CUM }) }); }
+    return { days, edu };
   }
   // 그 주에 하루라도 다닌 학생 (입학예정 날은 빼고, 좌석 · 담임은 그 주 마지막 날 기준)
   function wkPeople(c) {
@@ -4497,7 +4514,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const wkSt = (r) => r.left ? '퇴원' : (r.status || '공란');
   // 제목 · 안내 · 두 줄 머리글. sub = 날짜마다 아래 칸 이름들, tail = 오른쪽 합계 칸 [이름, 너비]
   function wkFrame(c, name, note, sub, w, tail) {
-    const ws = c.wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], pageSetup: { paperSize: 8, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:4', margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
+    const ws = c.wb.addWorksheet(c.pre + name, { properties: c.tab ? { tabColor: c.tab } : {}, views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], pageSetup: { paperSize: 8, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:4', margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
     const n = sub.length, end = 4 + 7 * n + tail.length, line = { style: 'thin', color: { argb: 'FFD5D9E0' } }, thick = { style: 'medium', color: { argb: 'FF8A93A3' } };
     ws.getCell(1, 1).value = `${c.floor}층 ${name} · ${dayLabel(c.mon)} ~ ${dayLabel(addDays(c.mon, 6))}${c.t ? ` · ${c.t} 담임` : ''}`; ws.getCell(1, 1).font = wkFont({ bold: true, size: 14 });
     ws.getCell(2, 1).value = note; ws.getCell(2, 1).font = wkFont({ size: 10, color: { argb: 'FF5B6472' } });
@@ -4534,7 +4551,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }
   // 출석부: 쓰던 구글시트 모양 — 학생마다 교시별 8줄, 요일마다 [스케줄 | 출결] 두 칸. 표시는 요약 시트와 같음(wkMark)
   function wkAttLong(c) {
-    const ws = c.wb.addWorksheet('출석부', { views: [{ state: 'frozen', xSplit: 7, ySplit: 3 }], pageSetup: { paperSize: 8, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:3', margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
+    const ws = c.wb.addWorksheet(c.pre + '출석부', { properties: c.tab ? { tabColor: c.tab } : {}, views: [{ state: 'frozen', xSplit: 7, ySplit: 3 }], pageSetup: { paperSize: 8, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:3', margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
     const P = wkPeople(c), wide = (t) => [...t].reduce((w, ch) => w + (ch > '\u00ff' ? 2 : 1), 0);
     const line = { style: 'thin', color: { argb: 'FFD5D9E0' } }, thick = { style: 'medium', color: { argb: 'FF6B7280' } };
     const text = (D, id, i) => D.rows[id] && D.rows[id].status !== '입학예정' ? [...new Set((D.sch[id] || {})[i] || [])].join(', ') : '';
@@ -5392,7 +5409,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         { at: '#sheetArea button.cell:not(:disabled)', t: '출결 칸', d: '한 번 누르면 출석(또는 지각), 다시 누르면 결석이에요. 바로 저장돼요. 다른 선생님이 찍은 칸은 결석으로 바꾸기 전에 물어봐요.' },
         { at: '#sheetArea .name-btn', t: '학생 이름', d: '이름을 누르면 창이 열려요. 교시별 **메모**와 **스케줄**을 넣을 수 있어요. 단과는 강사 이름을 적으면 목록이 떠요.' },
         { at: '#onlyAbsentText', t: '결석만 보기', d: '체크하면 결석이 있는 학생만 남아요.' },
-        { at: '[data-wk="att"]', t: '주간 엑셀', d: '월~일 한 주 출석부를 엑셀로 받아요. 학생 이름이 들어가니 업무용으로만 써 주세요.' },
+        { at: '[data-wk="att"]', t: '주간 엑셀', d: '월~일 한 주 출석부를 엑셀로 받아요. 관리자 · 부원장은 전층(3~7층)을 한 번에 받을 수 있어요. 학생 이름이 들어가니 업무용으로만 써 주세요.' },
       ],
     },
     abs: {
