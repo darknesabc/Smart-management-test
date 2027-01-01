@@ -40,6 +40,7 @@ dt{color:#4d5865}dd{margin:0;font-weight:700}
   <form id="form" novalidate>
     <h1>미등원 사유 응답</h1>
     <p class="sub"><span id="day">오늘</span> 설문으로 접수됩니다.</p>
+    <p class="sub" id="late" hidden>밤 10시 이후에 낸 설문은 다음 날 설문으로 들어갑니다.</p>
     <div class="two">
       <div class="q"><label for="room">이용 중인 관</label>
         <select id="room" aria-describedby="e-room"><option value="">불러오는 중</option></select><p class="err" id="e-room" hidden></p></div>
@@ -64,6 +65,6 @@ dt{color:#4d5865}dd{margin:0;font-weight:700}
   </section>
   <noscript><p>자바스크립트를 켜야 제출할 수 있습니다.</p></noscript>
 </main>
-<script src="survey.js?v=1"></script>
+<script src="survey.js?v=2"></script>
 </body>
 </html>
