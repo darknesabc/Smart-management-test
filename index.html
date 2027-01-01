@@ -45,6 +45,16 @@ nav.subtabs::-webkit-scrollbar{display:none}
 nav.subtabs button{min-height:40px;padding:0 14px;border:0;background:transparent;color:var(--sub);font-weight:700;font-size:14px;white-space:nowrap;flex-shrink:0;border-bottom:3px solid transparent}
 nav.subtabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
 nav.subtabs button.hidden{display:none}
+/* 즐겨찾기: 세부 탭 옆 별 + 위쪽 줄 */
+nav.subtabs button[data-g]{padding-right:6px}
+nav.subtabs button.fv-s{min-width:30px;padding:0 6px 0 2px;margin-right:6px;font-size:16px;line-height:1;color:var(--mute)}
+nav.subtabs button.fv-s:hover{color:var(--ink)}
+nav.subtabs button.fv-s[aria-pressed="true"],.favs .fv-i{color:#D97706}
+.favs{display:flex;align-items:center;gap:6px;max-width:1400px;margin:0 auto;padding:0 20px 8px;overflow-x:auto;scrollbar-width:none}
+.favs::-webkit-scrollbar{display:none}
+.favs .fv-i{flex-shrink:0;font-size:15px;line-height:1}
+.favs button{min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--sub);font-size:13px;font-weight:700;white-space:nowrap;flex-shrink:0}
+.favs button.on{border-color:var(--ink);color:var(--ink)}
 .datebox{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px}
 .icon-btn{width:40px;height:40px;border-radius:10px;border:1px solid #D5D9E0;background:#fff;display:inline-flex;align-items:center;justify-content:center}
 .datebox .d{font-weight:700;min-width:118px;text-align:center;line-height:1.25}
@@ -463,6 +473,9 @@ tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 #F59E0B} tr.lv-out td:first-c
 
 @media (max-width:899px){
   .top-in{padding:10px 14px} nav.subtabs{padding:0 8px} nav.subtabs button{padding:0 11px}
+  nav.subtabs button[data-g]{padding-right:11px} nav.subtabs button[data-g].on{padding-right:4px}
+  nav.subtabs button.fv-s{min-width:40px;padding:0 8px 0 4px;margin-right:0;font-size:18px} nav.subtabs button.fv-s:not(.cur){display:none}
+  .favs{padding:0 14px 8px} .favs button{min-height:36px}
   main{padding:10px 14px 110px}
   .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   button.kpi .l .go{display:none}
@@ -669,6 +682,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       </div>
       <button type="button" class="help-btn" id="helpBtn" aria-label="이 화면 설명 보기" title="이 화면 설명 보기" aria-expanded="false" aria-controls="help">?</button>
     </div>
+    <nav class="favs hidden" id="favNav" aria-label="즐겨찾기"></nav>
     <nav class="subtabs" id="subNav" aria-label="세부 메뉴">
       <button type="button" id="tabHome" data-g="home" class="hidden">홈</button>
       <button type="button" id="tabAtt" data-g="att" class="on">출결</button>
@@ -1182,6 +1196,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (role === 'student') { try { await db.auth.signOut({ scope: 'local' }); } catch (e) {} return showLogin('학생 계정으로는 들어올 수 없어요.'); }
     S.isAdmin = role === 'staff' && session?.user?.app_metadata?.is_admin === true;
     S.isSuper = S.isAdmin && session.user.app_metadata.is_super === true;
+    S.favKey = 'workFav:' + (session?.user?.email || '').split('@')[0];      // 즐겨찾기는 이 기기에, 계정마다 따로
     if (!S.isAdmin && S.grpLast && S.grpLast.mng === 'staff') S.grpLast.mng = 'sch';   // 관리자 아니면 기억된 탭도 다른 탭으로
     $('tabStaff').classList.toggle('hidden', !S.isAdmin || $('grpNav').querySelector('button.on')?.dataset.g !== 'mng');
     const um = session?.user?.user_metadata || {};
@@ -5264,9 +5279,49 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     $('subNav').classList.toggle('hidden', g === 'home');   // 홈은 세부 메뉴가 없어요
     $('grpNav').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('on', b.dataset.g === g));
     $('subNav').querySelectorAll('[data-g]').forEach(b => b.classList.toggle('hidden', b.dataset.g !== g || (!!b.dataset.admin && !S.isAdmin) || !tabAllowed(tabKey(b))));   // 관리자 탭은 관리자에게만 · 권한 없는 탭 숨김
+    favRender();
     const hdr = document.querySelector('header.top'); if (hdr) document.documentElement.style.setProperty('--hh', hdr.offsetHeight + 'px');
     render(); helpSync();
   }
+
+  // ---------- 탭 즐겨찾기 ----------
+  //  세부 탭 옆 ☆ → 위쪽 줄에 추가 (5개까지). 이 기기에만, 계정마다 따로 저장 (localStorage workFav:아이디). 서버에는 안 보냄
+  //  권한이 꺼진 탭은 저장은 남기고 보이지만 않게 → 권한이 다시 켜지면 돌아와요
+  const FAV_MAX = 5;
+  const favSaved = () => { try { const a = JSON.parse(ls.get(S.favKey, '[]')); return Array.isArray(a) ? [...new Set(a)] : []; } catch (e) { return []; } };
+  const favBtns = () => [...$('subNav').querySelectorAll('[data-g]')].filter(b => b.dataset.g !== 'home');
+  const favList = () => { const ok = favBtns().map(tabKey).filter(tabAllowed); return favSaved().filter(k => ok.includes(k)).slice(0, FAV_MAX); };
+  favBtns().forEach(b => b.insertAdjacentHTML('afterend', `<button type="button" class="fv-s" data-fvs="${tabKey(b)}"></button>`));
+  function favRender() {
+    const list = S.permAt ? favList() : [], nav = $('favNav'), key = list.join();      // 권한을 받기 전에는 안 보여 줌
+    if (nav.dataset.k !== key) {
+      nav.dataset.k = key;
+      nav.innerHTML = '<span class="fv-i" aria-hidden="true">★</span>' + list.map(k => `<button type="button" data-fv="${k}">${esc(hpName(k))}</button>`).join('');
+    }
+    nav.classList.toggle('hidden', !list.length);
+    nav.querySelectorAll('[data-fv]').forEach(b => { const on = b.dataset.fv === S.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    $('subNav').querySelectorAll('[data-fvs]').forEach(s => {
+      const k = s.dataset.fvs, on = list.includes(k), t = `${hpName(k)} 즐겨찾기${on ? '에서 빼기' : '에 넣기'}`;
+      s.classList.toggle('hidden', hpBtnOf(k).classList.contains('hidden')); s.classList.toggle('cur', k === S.tab);      // 휴대폰은 보고 있는 탭 옆에만
+      s.textContent = on ? '★' : '☆'; s.setAttribute('aria-pressed', on); s.setAttribute('aria-label', t); s.title = t;
+    });
+  }
+  $('subNav').addEventListener('click', (e) => {
+    const s = e.target.closest('[data-fvs]'); if (!s) return;
+    const k = s.dataset.fvs, list = favList(), on = list.includes(k);
+    if (!on && list.length >= FAV_MAX) return toast(`즐겨찾기는 ${FAV_MAX}개까지예요. 다른 탭의 ★를 눌러 하나를 뺀 뒤 넣어 주세요.`, { ms: 5000 });
+    const next = favSaved().filter(x => x !== k); if (!on) next.push(k);
+    ls.set(S.favKey, JSON.stringify(next));
+    if (favList().includes(k) === on) return toast('이 브라우저에는 저장할 수 없어요. 시크릿 창인지 확인해 주세요.', { err: true });
+    favRender(); fitScrollers();                          // 줄이 생기거나 없어지면 목록 높이도 다시 맞춤
+    toast(on ? '즐겨찾기에서 뺐어요.' : '즐겨찾기에 넣었어요. 이 기기에서만 보여요.');
+  });
+  $('favNav').onclick = (e) => {
+    const b = e.target.closest('[data-fv]'); if (!b) return;
+    hpBtnOf(b.dataset.fv).click();                        // 원래 탭을 누른 것과 똑같이 (자료 불러오기 포함)
+    [$('grpNav'), $('subNav')].forEach(n => { const o = n.querySelector('button.on'); if (o && n.scrollWidth > n.clientWidth) n.scrollLeft += o.getBoundingClientRect().left - n.getBoundingClientRect().left - 40; });
+  };
+
   $('tabAtt').onclick = () => setTab('att');
   $('tabHome').onclick = () => { setTab('home'); loadHome(); };
   $('grpNav').onclick = (e) => {
@@ -5857,6 +5912,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <h3>쓰는 순서</h3><ol>${H.steps.map(s => [].concat(s)).filter(s => hpOk(s[1])).map(s => `<li>${hpTxt(s[0])}</li>`).join('')}</ol>
         <h3>자주 묻는 것</h3>${H.faq.filter(f => hpOk(f[2])).map(([q, a]) => `<details><summary>${hpTxt(q)}</summary><p>${hpTxt(a)}</p></details>`).join('')}`
       : '<p>이 탭 설명은 아직 준비 중이에요.</p>'}
+        <h3>즐겨찾기</h3><p>${hpTxt('세부 탭 이름 옆 **☆**를 누르면 위쪽 줄에 들어가서 한 번에 갈 수 있어요. **5개까지** 넣을 수 있고, **★**를 다시 누르면 빠져요. 휴대폰에서는 보고 있는 탭 옆에만 ☆가 나와요. 이 기기에만 저장되니 PC와 휴대폰에서 따로 골라 주세요.')}</p>
         ${others.length ? `<h3>다른 탭 설명</h3><div class="hp-tabs">${others.map(x => `<button type="button" data-hpk="${x}">${esc(hpName(x))}</button>`).join('')}</div>` : ''}</div></div>`;
   }
   function openHelp(k) { HP.open = true; HP.key = k || S.tab; renderHelp(); $('help').classList.remove('hidden'); $('helpBtn').setAttribute('aria-expanded', 'true'); $('help').firstElementChild.focus({ preventScroll: true }); }
