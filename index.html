@@ -241,6 +241,7 @@ table.week td.today{background:#F8FAFF}
 .chip.lecture{background:var(--schSoft);color:var(--schInk)}
 .chip.teacher{background:#DBEAFE;color:#1E3A8A}
 .chip.once{background:#FFEDD5;color:#9A3412}
+.chip.opt{background:#DCF5E6;color:#166534}
 .chip small{display:block;font-weight:500;font-size:10px;opacity:.85}
 .chip.off{background:#FFF7ED!important;color:#9A3412!important;border:1px dashed #FDBA74!important}
 .chip.ended{background:#F1F2F4!important;color:#6B7280!important;border:1px dashed #C4C9D2!important}
@@ -2116,7 +2117,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const moves = ex.filter(x => x.type === 'move');
     const early = moves.find(m => (m.reason || '').includes('조퇴'));
     if (early) return { cat: 'early', why: early.text };
-    const sch = schedOf(r, P);
+    const all = schedOf(r, P), own = all.filter(x => x.source !== 'opt'), sch = own.length || !moves.length ? all : own;   // 자동으로 들어온 선택자습은 이동 기록보다 뒤
     if (sch.length) { const order = ['inner', 'school', 'sched', 'outer', 'opt', 'personal']; const cats = sch.map(repSchedCat); return { cat: order.find(o => cats.includes(o)), why: sch.map(x => x.title).join(', ') }; }
     if (moves.length) { const m = moves[0]; return { cat: repMoveCat(m.reason || ''), why: m.text }; }
     const sv = ex.find(x => x.type === 'survey'); if (sv) return { cat: 'personal', why: sv.text };
@@ -4339,7 +4340,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const i = detailP; const code = codeOf(r, i); const fut = i > lastOpenIdx();
     const items = []; PT.forEach((p, k) => schedOf(r, k).forEach(x => items.push({ ...x, k })));
     const groups = {}; items.forEach(x => { const g = `${x.kind}|${x.title}|${x.source}|${x.code || ''}`; (groups[g] ||= { ...x, ps: [], ids: [] }); groups[g].ps.push(x.k + 1); groups[g].ids.push(x.id); });
-    const srcName = { lecture: '단과 엑셀', teacher: '담임 · 매주', once: '오늘만' };
+    const srcName = { lecture: '단과 엑셀', teacher: '담임 · 매주', once: '오늘만', opt: '자동' };
     $('detail').innerHTML = `<div class="sheet-box">
       <div class="grab" aria-hidden="true"></div>
       <div class="sh-head"><div><div class="t1">${esc(r.seat)} · ${dayLabel(S.day)}</div><div class="t2" id="dName">${esc(r.name)}</div>
@@ -4352,7 +4353,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <textarea id="memoIn" maxlength="60" placeholder="예: 상담실 이동, 보건실">${esc(memoOf(r, i))}</textarea>
         <button type="button" class="btn-line" data-memo>메모 저장</button></div>
       <div class="sh-sec"><div class="h">오늘 스케줄</div>
-        <div class="slist">${Object.values(groups).map(g => `<div class="sitem"><span><b>${g.ps.join(', ')}교시</b> ${esc(g.title)}<span class="src">${srcName[g.source] || ''}${g.code ? ' · ' + esc(g.code) : ''}</span></span>${g.source === 'lecture' ? `<button type="button" data-drop="${esc(lecKey(g.code, g.title))}" data-dt="${esc(g.title)}">수업 빼기</button>` : `<button type="button" data-del="${g.kind}" data-ids="${g.ids.join(',')}">지우기</button>`}</div>`).join('') || '<span style="color:var(--sub);font-size:13px">오늘 스케줄이 없어요.</span>'}</div>
+        <div class="slist">${Object.values(groups).map(g => `<div class="sitem"><span><b>${g.ps.join(', ')}교시</b> ${esc(g.title)}<span class="src">${srcName[g.source] || ''}${g.code ? ' · ' + esc(g.code) : ''}</span></span>${g.source === 'lecture' ? `<button type="button" data-drop="${esc(lecKey(g.code, g.title))}" data-dt="${esc(g.title)}">수업 빼기</button>` : g.source === 'opt' ? optBtns(dayWd()) : `<button type="button" data-del="${g.kind}" data-ids="${g.ids.join(',')}">지우기</button>`}</div>`).join('') || '<span style="color:var(--sub);font-size:13px">오늘 스케줄이 없어요.</span>'}</div>
         <div class="sadd"><select id="sFrom" aria-label="시작 교시">${PT.map((p, k) => `<option value="${k + 1}" ${k === i ? 'selected' : ''}>${p[0]}교시</option>`).join('')}</select>
           <select id="sTo" aria-label="끝 교시">${PT.map((p, k) => `<option value="${k + 1}" ${k === i ? 'selected' : ''}>~${p[0]}교시</option>`).join('')}</select>
           <input id="sTitle" maxlength="40" autocomplete="off" placeholder="예: 병원, 단과 강사" aria-label="스케줄 이름 (단과는 강사나 과목을 적으면 목록이 떠요)">
@@ -4384,6 +4385,15 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       ${D && !D.err ? `<button type="button" class="btn-line" data-alog style="min-height:28px;padding:0 10px">${A.open ? '변경 기록 접기' : `변경 기록 ${(D.items || []).length}건`}</button>` : ''}<small>관리자만 보여요</small></div>${list}</div>`;
   }
   // 스케줄 이름에 강사 · 과목을 적으면 단과 목록을 보여 줌 (스케줄 관리와 같은 목록). 그날 요일 · 고른 교시에 맞는 수업 → 그날 요일 수업 → 나머지 순
+  // 선택자습 요일 (88단계): 학생마다 7 일요일(기본) · 6 토요일 · 0 없음. 빈 교시에 넣는 건 서버가 볼 때마다 계산 (source 'opt', 저장된 줄 아님)
+  const OPT_WD = { 7: '일요일', 6: '토요일', 0: '없음' };
+  const optBtns = (wd) => `<span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">${[wd === 7 ? 6 : 7, 0].map(v => `<button type="button" data-opt="${v}">${v ? OPT_WD[v] + '로' : '없음'}</button>`).join('')}</span>`;
+  async function setOpt(id, name, wd) {
+    try {
+      const { data, error } = await db.rpc('work_opt_set', { p_student_id: id, p_wd: wd }); if (error) throw error;
+      toast(`${name} 선택자습을 ${shortDate(data.from)}부터 ${wd ? OPT_WD[wd] + '로 바꿨어요.' : '없앴어요.'}`, { ms: 5000 }); return true;
+    } catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '바꾸지 못했어요.'), { err: true }); return false; }
+  }
   const dayWd = () => new Date(S.day + 'T00:00:00Z').getUTCDay() || 7;
   function showDSugg() {
     const box = $('dSugg'), inp = $('sTitle'); if (!box || !inp) return;
@@ -4454,6 +4464,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '빼지 못했어요.'), { err: true }); }
       return;
     }
+    const ob = ev.target.closest('[data-opt]');
+    if (ob) { if (ob.disabled) return; ob.disabled = true; if (await setOpt(r.id, r.name, +ob.dataset.opt)) { await load(); if (detailId === r.id) renderDetail(); } else ob.disabled = false; return; }
     const del = ev.target.closest('[data-del]');
     if (del) {
       try {
@@ -4737,7 +4749,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         if (once && (x.valid_from > day || (lec && ((x.c_start && day < x.c_start) || (x.off || []).includes(day))))) return;
         on = true; kinds.add(lec ? '단과' : '매주');
       });
-      (data.once || []).forEach(x => { if (x.day === day && same(x) && (once || day >= S.today)) { on = true; kinds.add('하루만'); } });
+      (data.once || []).forEach(x => { if (x.day === day && same(x) && (once || day >= S.today)) { on = true; kinds.add(x.auto ? '자동' : '하루만'); } });
       return on;
     });
     return !hit.length || confirm(`${name} 학생에게 같은 스케줄이 이미 있어요.\n${title} · ${slotsText(hit)} (${[...kinds].join(' · ')})\n\n그래도 넣을까요?`);
@@ -4759,14 +4771,14 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       if (x.source === 'lecture' && ((x.c_start && d < x.c_start) || (x.c_end && d > x.c_end))) return;   // 개강 전 · 종강 후
       out.push({ ...x, kind: 'regular', day: d, ended: !!(x.valid_to && x.valid_to < SCH.data.today), off: x.source === 'lecture' && (x.off || []).includes(d) });
     });
-    (SCH.data.once || []).forEach(x => { if (x.day === d && x.period === per) out.push({ ...x, kind: 'once', source: 'once' }); });
+    (SCH.data.once || []).forEach(x => { if (x.day === d && x.period === per) out.push(x.auto ? { ...x, kind: 'opt', source: 'opt' } : { ...x, kind: 'once', source: 'once' }); });
     return out;
   }
   function renderWeek() {
     const r = S.rows.find(x => x.id === SCH.id) || {};
     const today = SCH.data.today;
     const days = WD7.map((w, i) => ({ w, d: addDays(SCH.week, i) }));
-    const label = { lecture: '단과', teacher: '매주', once: '이번만' };
+    const label = { lecture: '단과', teacher: '매주', once: '이번만', opt: '자동' }, ow = SCH.data.opt_wd;   // opt_wd 없음 = 88단계 전
     $('schMain').innerHTML = `
       <div class="wk-head">
         <div><div class="nm">${esc(r.name || SCH.id)}</div><div class="meta num">${esc(r.seat || '')} · ${esc(SCH.id)} · ${esc(r.teacher || '')} · ${esc(r.grade || '')}</div></div>
@@ -4775,6 +4787,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
           <button type="button" class="icon-btn" id="wkNext" aria-label="다음 주">›</button>
           ${mondayOf(today) !== SCH.week ? '<button type="button" class="today-btn" id="wkNow">이번 주</button>' : ''}</div>
       </div>
+      ${ow == null ? '' : `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0"><b style="font-size:13px">선택자습 요일</b><div class="seg" role="group" aria-label="선택자습 요일" id="optSeg">${[7, 6, 0].map(v => `<button type="button" data-opt="${v}" class="${v === ow ? 'on' : ''}" aria-pressed="${v === ow}">${OPT_WD[v]}</button>`).join('')}</div><span style="font-size:12px;color:var(--sub)">그 요일 1~8교시 중 다른 스케줄이 없는 교시에 저절로 들어가요.</span></div>`}
       <div style="overflow-x:auto"><table class="week"><thead><tr><th>교시</th>${days.map(x => `<th class="${x.d === today ? 'today' : ''}">${x.w}<br><span style="font-weight:500">${shortDate(x.d)}</span></th>`).join('')}</tr></thead>
       <tbody>${PT.map((p, pi) => `<tr><td>${p[0]}교시<span>${p[1]}</span></td>${days.map((x, di) => {
         const items = weekItems(di, pi + 1);
@@ -4784,7 +4797,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
           <button type="button" class="chip addbtn" data-add="${di}|${pi + 1}" aria-pressed="${selOn}" aria-label="${x.w}요일 ${p[0]}교시 ${selOn ? '선택 해제' : '고르기'}">${slotMark(selOn, items.length)}</button></div></td>`;
       }).join('')}</tr>`).join('')}</tbody></table></div>
       <div id="adder" style="display:contents"></div>
-      <div class="legend2"><span><i style="background:var(--schSoft)"></i>단과 (엑셀로 들어옴)</span><span><i style="background:#DBEAFE"></i>매주 반복 (담임 입력)</span><span><i style="background:#FFEDD5"></i>이번만 (그 날짜만)</span><span><i style="background:#FFF7ED;border:1px dashed #FDBA74"></i>휴강</span><span><i style="background:#F1F2F4;border:1px dashed #C4C9D2"></i>회색 = 빼서 끝난 스케줄 (지난 날짜에만 남아요)</span></div>
+      <div class="legend2"><span><i style="background:var(--schSoft)"></i>단과 (엑셀로 들어옴)</span><span><i style="background:#DBEAFE"></i>매주 반복 (담임 입력)</span><span><i style="background:#FFEDD5"></i>이번만 (그 날짜만)</span><span><i style="background:#DCF5E6"></i>선택자습 (자동)</span><span><i style="background:#FFF7ED;border:1px dashed #FDBA74"></i>휴강</span><span><i style="background:#F1F2F4;border:1px dashed #C4C9D2"></i>회색 = 빼서 끝난 스케줄 (지난 날짜에만 남아요)</span></div>
       <div id="droppedBox"></div>`;
     renderAdder(); renderDropped();
   }
@@ -4792,6 +4805,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     if (ev.target.closest('#wkPrev')) { SCH.week = addDays(SCH.week, -7); SCH.sel.clear(); return loadWeek(); }
     if (ev.target.closest('#wkNext')) { SCH.week = addDays(SCH.week, 7); SCH.sel.clear(); return loadWeek(); }
     if (ev.target.closest('#wkNow')) { SCH.week = mondayOf(SCH.data.today); return loadWeek(); }
+    const ob = ev.target.closest('#optSeg [data-opt]');
+    if (ob) { if (+ob.dataset.opt !== SCH.data.opt_wd) optPick(+ob.dataset.opt); return; }
     if (DRAG.done) { DRAG.done = false; return; }   // 드래그가 끝날 때 따라오는 클릭은 무시
     const chip = ev.target.closest('.chip[data-kind]');
     if (chip) return openChipPop(chip);
@@ -4966,10 +4981,29 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       catch (e) { toast(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '넣지 못했어요.'), { err: true }); }
     }
   });
+  async function optPick(wd) {
+    const id = SCH.id, r = S.rows.find(x => x.id === id) || {};
+    $('schMain').querySelectorAll('#optSeg button').forEach(b => { b.disabled = true; });
+    if (await setOpt(id, r.name || id, wd)) { if (S.data) load(); }
+    if (SCH.id === id) await loadWeek();
+  }
   function closePop() { document.querySelectorAll('.pop').forEach(x => x.remove()); }
   function openChipPop(chip) {
     closePop();
     const kind = chip.dataset.kind, id = +chip.dataset.id;
+    if (kind === 'opt') {
+      const wd = new Date(chip.dataset.day + 'T00:00:00Z').getUTCDay() || 7, pop = document.createElement('div');
+      pop.className = 'pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '선택자습');
+      pop.innerHTML = `<div class="t">선택자습</div><div class="m">다른 스케줄이 없는 교시에 저절로 들어갔어요. ${OPT_WD[wd]}을 빼려면 다른 요일을 골라 주세요.</div>
+        <div class="row"><button type="button" class="btn-line" data-pclose>닫기</button>${[wd === 7 ? 6 : 7, 0].map(v => `<button type="button" class="${v ? 'btn-line' : 'del'}" data-popt="${v}">${v ? OPT_WD[v] + '로' : '없음'}</button>`).join('')}</div>`;
+      document.body.appendChild(pop);
+      const rc = chip.getBoundingClientRect();
+      pop.style.left = Math.min(window.innerWidth - 292, Math.max(8, rc.left)) + 'px';
+      pop.style.top = (rc.bottom + 6 + pop.offsetHeight > window.innerHeight ? Math.max(8, rc.top - pop.offsetHeight - 6) : rc.bottom + 6) + 'px';
+      pop.querySelector('[data-pclose]').focus();
+      pop.addEventListener('click', (e) => { if (e.target.closest('[data-pclose]')) return closePop(); const b = e.target.closest('[data-popt]'); if (b) { closePop(); optPick(+b.dataset.popt); } });
+      return;
+    }
     const it = kind === 'once' ? SCH.data.once.find(x => x.id === id) : SCH.data.regular.find(x => x.id === id);
     if (!it) return;
     const src = kind === 'once' ? 'once' : it.source;
@@ -5540,6 +5574,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['"같은 스케줄이 이미 있어요"가 나와요.', '그 학생의 같은 요일(날짜) · 교시에 **같은 이름**이 이미 있어요. 다른 선생님이 먼저 넣었을 수 있으니 [취소]를 누르고 표를 확인해 주세요. 이름이 조금이라도 다르면(예: 수학과외 · 수학 과외 선생님) 묻지 않아요.'],
         ['학생이 단과에 등록하면 자동으로 들어와요?', '아니요. [단과 관리] 탭에서 **수강생 엑셀**을 올려야 들어와요. 급하면 여기서 먼저 넣어도 돼요.'],
         ['뺀 단과가 다시 나왔어요.', '새로 올린 수강생 엑셀에 그 단과가 있으면 다시 들어와요. 학원 시스템에서 수강 취소가 됐는지 확인해 주세요.'],
+        ['선택자습이 저절로 들어가 있어요.', '모든 학생은 **일요일** 1~8교시 중 다른 스케줄이 없는 교시에 선택자습이 들어가요. 표 위 **선택자습 요일**에서 토요일이나 없음으로 바꿀 수 있어요. 단과가 빠지면 그 교시도 저절로 선택자습이 돼요.'],
         ['오늘만 휴강이에요.', '표에서 그날 단과를 누르고 [휴강]을 눌러요. **그 반 학생 모두**에게 적용돼요.'],
         ['매주 스케줄을 빼면 지난 기록도 없어져요?', '아니요. 오늘부터 빠지고, 지난 날짜에는 회색으로 남아요.'],
         ['지난 날짜에도 넣을 수 있어요?', '[이 날짜만]은 지난 날짜에 넣을 수 없어요. 이미 지난 날의 점수를 빼려면 [교육점수] 탭에서 학생을 눌러 [제외] 해 주세요.'],
@@ -5549,7 +5584,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         { at: '#viewSch .pick', t: '학생 고르기', d: '이름 · 좌석 · 학번으로 찾거나 담임으로 걸러요. (지금 고른 학생이 없으면 맨 위 학생을 예시로 열어요)' },
         { at: ['#wkPrev', '#wkNext'], t: '주 바꾸기', d: '지난주 · 다음 주를 볼 수 있어요. [이 날짜만]으로 넣을 때는 주를 먼저 맞춰 주세요.' },
         { at: '#schMain table.week', t: '칸 고르기', d: '넣을 요일 · 교시 칸을 눌러요. 다시 누르면 풀려요. PC에서는 마우스로 끌면 여러 칸이 한 번에 골라져요.' },
-        { at: '#schMain .chip[data-kind]', t: '들어 있는 스케줄', d: '이름을 누르면 빼거나, 단과를 **휴강** 처리할 수 있어요. 보라색은 단과, 파란색은 매주 반복, 주황색은 그날만이에요.' },
+        { at: '#schMain .chip[data-kind]', t: '들어 있는 스케줄', d: '이름을 누르면 빼거나, 단과를 **휴강** 처리할 수 있어요. 보라색은 단과, 파란색은 매주 반복, 주황색은 그날만, 초록색은 자동 선택자습이에요.' },
         { at: '#aTitle', t: '스케줄 이름', d: '이름을 적어요. 단과는 강사나 과목을 두 글자 이상 적으면 **목록**이 떠요. 거기서 [넣기]를 누르면 끝이에요.' },
         { at: '#aRep', t: '종류', d: '[매주 반복]은 뺄 때까지 매주, [이 날짜만]은 고른 그날 하루만 나와요.' },
         { at: '#schMain [data-doadd]', t: '추가', d: '칸과 이름을 정한 뒤 눌러요. 칸을 하나도 안 골랐으면 눌리지 않아요.' },
