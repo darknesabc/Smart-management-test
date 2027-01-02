@@ -223,6 +223,8 @@ table.stat td:first-child,table.stat th:first-child{text-align:left}
 .pick-list button{display:flex;justify-content:space-between;gap:8px;text-align:left;border:0;background:transparent;border-radius:9px;padding:9px 10px;min-height:42px}
 .pick-list button:hover{background:#F4F5F7}
 .pick-list button.on{background:var(--okSoft);color:var(--ok);font-weight:700}
+.pick-list button.cur{box-shadow:inset 0 0 0 2px var(--ok);background:var(--okSoft)}
+.pick-hint{margin:0;font-size:12px;color:var(--sub);line-height:1.45} .pick-hint:empty{display:none} .pick-hint.warn{color:#B45309;font-weight:700}
 .pick-list .s{color:var(--sub);font-size:12px;font-weight:500}
 .wk-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin-bottom:10px}
 .wk-head .nm{font-size:20px;font-weight:800}
@@ -784,7 +786,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     <div class="sch-wrap">
       <aside class="pick" aria-label="학생 고르기">
         <label class="sr" for="schQ">학생 검색</label>
-        <input type="search" id="schQ" placeholder="이름 · 좌석 · 학번">
+        <input type="search" id="schQ" placeholder="이름 · 좌석 · 학번" autocomplete="off" aria-describedby="schHint">
+        <p class="pick-hint" id="schHint" role="status"></p>
         <label class="sr" for="schT">담임</label>
         <select id="schT"><option value="">담임 전체</option></select>
         <div class="pick-list" id="schList"></div>
@@ -4812,12 +4815,56 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const tSel = $('schT'); const teachers = [...new Set(live.map(r => r.teacher).filter(Boolean))].sort();
     if (tSel.options.length !== teachers.length + 1) tSel.innerHTML = '<option value="">담임 전체</option>' + teachers.map(x => `<option ${x === t ? 'selected' : ''}>${esc(x)}</option>`).join('');
     const list = live.filter(r => (!t || r.teacher === t) && (!q || r.name.includes(q) || r.seat.includes(qU) || String(r.id).includes(q)));
-    $('schList').innerHTML = list.length ? list.map(r => `<button type="button" data-sid="${esc(r.id)}" class="${r.id === SCH.id ? 'on' : ''}"><span>${esc(r.name)}</span><span class="s">${esc(r.seat)} · ${esc(r.teacher)}</span></button>`).join('')
-      : '<p style="color:var(--sub);font-size:13px;padding:8px">찾는 학생이 없어요.</p>';
+    $('schList').innerHTML = list.length ? list.map(r => `<button type="button" data-sid="${esc(r.id)}" class="${r.id === SCH.id ? 'on' : ''} ${r.id === SCH.cur ? 'cur' : ''}"><span>${esc(r.name)}</span><span class="s">${esc(r.seat)} · ${esc(r.teacher)}</span></button>`).join('')
+      : `<p style="color:var(--sub);font-size:13px;padding:8px">찾는 학생이 없어요.${q ? `<br>지금 고른 ${S.floor}층${t ? ` · ${esc(t)} 담임` : ''}에서만 찾아요.` : ''}</p>`;
+    SCH.list = list.map(r => r.id); if (!SCH.list.includes(SCH.cur)) SCH.cur = null;
+    const cr = SCH.cur && list.find(r => r.id === SCH.cur);
+    schHint(cr ? `엔터 = ${cr.name} (${cr.seat}) 열기` : !q || !list.length || (list.length === 1 && list[0].id === SCH.id) ? '' : list.length === 1 ? '엔터를 누르면 열려요.' : `${list.length}명이에요. ↑↓로 고르고 엔터`);
     if (!SCH.id) $('schMain').innerHTML = '<div class="empty-note" style="border:0">왼쪽에서 학생을 고르면 일주일 스케줄이 나와요.</div>';
   }
-  $('schQ').oninput = renderSchPick; $('schT').onchange = renderSchPick;
-  $('schList').onclick = (ev) => { const b = ev.target.closest('[data-sid]'); if (!b) return; SCH.id = b.dataset.sid; SCH.sel.clear(); if (SCH.rep === 'lecture') SCH.rep = 'weekly'; SCH.week = SCH.week || mondayOf(S.today); renderSchPick(); loadWeek(); };
+  function schHint(t, warn) { const h = $('schHint'); if (h.textContent !== t) h.textContent = t; h.classList.toggle('warn', !!warn); }
+  function schPick(id) {
+    const other = id !== SCH.id;
+    SCH.id = id; SCH.cur = null; SCH.sel.clear(); if (SCH.rep === 'lecture') SCH.rep = 'weekly'; SCH.week = SCH.week || mondayOf(S.today);
+    if (other) $('schMain').innerHTML = '<div class="empty-note" style="border:0">불러오는 중…</div>';   // 앞 학생 표가 남아 있는 동안 칸을 눌러 엉뚱한 학생에게 넣지 않게
+    renderSchPick(); loadWeek();
+  }
+  $('schQ').oninput = $('schT').onchange = () => { SCH.cur = null; renderSchPick(); };   // 검색어가 바뀌면 ↑↓로 고른 것은 풀림
+  $('schList').onclick = (ev) => { const b = ev.target.closest('[data-sid]'); if (b) schPick(b.dataset.sid); };
+  // 검색칸 키보드: 한 명이면 엔터로 바로 열기. 여러 명이면 ↑↓로 고른 뒤에만 엔터로 열림 (그냥 엔터로 첫 번째를 열지 않음 → 엉뚱한 학생 방지)
+  function schKey(k) {
+    const L = SCH.list || [];
+    if (k !== 'Enter') {
+      if (!L.length) return;
+      const d = k === 'ArrowDown' ? 1 : -1, at = L.indexOf(SCH.cur ?? SCH.id);
+      SCH.cur = L[at < 0 ? (d > 0 ? 0 : L.length - 1) : Math.min(L.length - 1, Math.max(0, at + d))];
+      renderSchPick();
+      const box = $('schList'), b = box.querySelector('.cur'); if (!b) return;      // 목록 안에서만 스크롤 (화면 전체는 그대로)
+      const o = b.getBoundingClientRect(), w = box.getBoundingClientRect();
+      if (o.top < w.top) box.scrollTop -= w.top - o.top; else if (o.bottom > w.bottom) box.scrollTop += o.bottom - w.bottom;
+      return;
+    }
+    const q = $('schQ').value.trim(), id = SCH.cur || (q && L.length === 1 ? L[0] : null);
+    if (!id) { if (q && L.length > 1) schHint(`${L.length}명이에요. ↑↓로 한 명을 고른 뒤 엔터를 눌러 주세요.`, true); return; }
+    if (id === SCH.id && SCH.sel.size) { SCH.cur = null; renderSchPick(); }          // 이미 연 학생: 골라 둔 칸을 지우지 않음
+    else schPick(id);
+    if (window.matchMedia('(pointer:coarse)').matches) $('schQ').blur(); else $('schQ').select();   // 바로 다음 이름을 칠 수 있게
+  }
+  // 한글 조합 중에 누른 키: 글자가 확정된 뒤 한 번만 실행. 브라우저에 따라 같은 키가 한 번 더 오므로(조합 끝 + 진짜 엔터) 손을 떼기 전의 두 번째는 무시
+  const SK = { wait: null, done: null, down: null };
+  function schKeyLate() { if (!SK.wait) return; const k = SK.wait; SK.wait = null; if (SK.down === k) SK.done = k; schKey(k); }
+  const schKeyOf = (e) => { const k = e.key === 'Process' || e.key === 'Unidentified' ? e.code.replace('NumpadEnter', 'Enter') : e.key; return ['Enter', 'ArrowDown', 'ArrowUp'].includes(k) ? k : null; };
+  $('schQ').addEventListener('keydown', (e) => {
+    const k = schKeyOf(e); if (!k) return;
+    if (e.isComposing || e.keyCode === 229) { if (e.repeat) return; SK.wait = SK.down = k; setTimeout(schKeyLate, 60); return; }
+    e.preventDefault();
+    if (SK.wait === k || SK.done === k) return;
+    if (k === 'Enter' && e.repeat) return;
+    schKey(k);
+  });
+  $('schQ').addEventListener('compositionend', () => setTimeout(schKeyLate, 0));
+  $('schQ').addEventListener('keyup', (e) => { if (schKeyOf(e) === SK.down) SK.down = SK.done = null; });
+  $('schQ').addEventListener('blur', () => { SK.wait = SK.done = SK.down = null; });
   // 같은 스케줄이 이미 있는지: 넣기 직전에 서버의 지금 스케줄을 다시 받아서 봄 (다른 선생님이 방금 넣은 것도 잡게). 이름은 띄어쓰기 · 대소문자 무시
   //  slots = 요일*10+교시, week = 그 주 월요일, once = 이 날짜만. 그래도 넣으려면 true
   async function schDupOk(id, name, title, slots, week, once) {
@@ -4841,13 +4888,15 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }
   async function loadWeek() {
     if (!SCH.id) return;
+    const no = SCH.no = (SCH.no || 0) + 1;      // 빨리 바꿔 누르면 늦게 온 앞 학생(앞 주) 답은 버림
     $('schMain').setAttribute('aria-busy', 'true');
     try {
       const { data, error } = await db.rpc('work_student_week', { p_student_id: SCH.id, p_week_start: SCH.week });
+      if (no !== SCH.no) return;
       if (error) throw error;
       SCH.data = data; SCH.week = data.week_start; renderWeek(); ensureCat();
-    } catch (e) { $('schMain').innerHTML = `<p class="msg-err">${esc(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '불러오지 못했어요.'))}</p>`; }
-    finally { $('schMain').removeAttribute('aria-busy'); }
+    } catch (e) { if (no === SCH.no) $('schMain').innerHTML = `<p class="msg-err">${esc(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e?.message || '불러오지 못했어요.'))}</p>`; }
+    finally { if (no === SCH.no) $('schMain').removeAttribute('aria-busy'); }
   }
   function weekItems(dayIdx, per) {
     const d = addDays(SCH.week, dayIdx); const out = [];
@@ -4994,7 +5043,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   async function renderDropped() {
     const box = $('droppedBox'); if (!box || !SCH.id) return;
     try {
-      const { data, error } = await db.rpc('work_student_dropped', { p_student_id: SCH.id }); if (error) throw error;
+      const { data, error } = await db.rpc('work_student_dropped', { p_student_id: SCH.id }); if ($('droppedBox') !== box) return; if (error) throw error;
       // 엑셀로 다시 들어와 지금 듣는 수업은 '뺀 단과'에 안 보이게
       const live = new Set((SCH.data?.regular || []).filter(x => x.source === 'lecture' && !(x.valid_to && x.valid_to < SCH.data.today)).map(x => lecKey(x.code, x.title)));
       SCH.dropped = (data || []).filter(d => !live.has(lecKey(d.code, d.title)));
@@ -5718,7 +5767,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       ],
       need: 'student',
       tour: [
-        { at: '#viewSch .pick', t: '학생 고르기', d: '이름 · 좌석 · 학번으로 찾거나 담임으로 걸러요. (지금 고른 학생이 없으면 맨 위 학생을 예시로 열어요)' },
+        { at: '#viewSch .pick', t: '학생 고르기', d: '이름 · 좌석 · 학번으로 찾거나 담임으로 걸러요. 한 명만 나오면 **엔터**로 바로 열리고, 여러 명이면 **↑↓**로 고른 뒤 엔터를 눌러요. (지금 고른 학생이 없으면 맨 위 학생을 예시로 열어요)' },
         { at: ['#wkPrev', '#wkNext'], t: '주 바꾸기', d: '지난주 · 다음 주를 볼 수 있어요. [이 날짜만]으로 넣을 때는 주를 먼저 맞춰 주세요.' },
         { at: '#schMain table.week', t: '칸 고르기', d: '넣을 요일 · 교시 칸을 눌러요. 다시 누르면 풀려요. PC에서는 마우스로 끌면 여러 칸이 한 번에 골라져요.' },
         { at: '#schMain .chip[data-kind]', t: '들어 있는 스케줄', d: '이름을 누르면 빼거나, 단과를 **휴강** 처리할 수 있어요. 보라색은 단과, 파란색은 매주 반복, 주황색은 그날만, 초록색은 자동 선택자습이에요.' },
