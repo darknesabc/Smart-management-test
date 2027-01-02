@@ -510,6 +510,8 @@ tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 #F59E0B} tr.lv-out td:first-c
 .dy-notice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:8px}
 .dy-nc{background:#FAFBFC;border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-height:70px}
 .dy-nc .h{font-size:12px;font-weight:700;color:var(--sub)}
+.dy-ln{display:flex;gap:8px;align-items:flex-start;line-height:1.5} label.dy-ln{cursor:pointer;padding:2px 0} .dy-ln input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--ok)} .dy-ln .t{white-space:pre-wrap;word-break:break-word;min-width:0}
+.dy-dn{color:var(--mute);text-decoration:line-through}
 .dy-txt{white-space:pre-wrap;word-break:break-word;line-height:1.5}
 table.dy-t td{white-space:normal;vertical-align:top;padding-top:10px;padding-bottom:10px;height:auto}
 table.dy-t td.dy-w{min-width:300px;max-width:460px} table.dy-t td.dy-w2{min-width:140px;max-width:240px}
@@ -959,7 +961,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   <main id="viewDiary" class="hidden">
     <div class="toolbar">
       <div class="seg" id="dyParts" role="group" aria-label="파트" style="flex-wrap:wrap"></div>
-      <span class="rep-acts"><button type="button" class="btn-line hidden" id="dyAdmin">명단 설정</button><button type="button" class="btn-line" id="dyReload">새로고침</button></span>
+      <span class="rep-acts"><button type="button" class="btn-line hidden" id="dyXls">엑셀 받기</button><button type="button" class="btn-line hidden" id="dyAdmin">명단 설정</button><button type="button" class="btn-line" id="dyReload">새로고침</button></span>
     </div>
     <div class="kpis" id="dyKpis"></div>
     <p id="dyMiss"></p>
@@ -6001,7 +6003,9 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         ['제출 진행률은 어떻게 계산해요?', '작성 완료 ÷ **근무한 선생님**이에요. 휴무인 선생님은 빼요.'],
         ['다른 선생님도 제 일지를 봐요?', '네. 모든 선생님이 현황판을 볼 수 있어요. 고치는 것은 본인만 할 수 있어요.'],
         ['명단은 어디서 넣어요?', '[명단 설정]에서 선생님과 파트, 현황판에 보일지를 정해요.', 'admin'],
-        ['전달사항은 어떻게 써요?', '[전달사항 쓰기]를 누르고 당일 · 주간 · 월간과 받을 파트를 골라요. 홈 화면에도 나와요.', 'notice'],
+        ['전달사항은 어떻게 써요?', '[전달사항 쓰기]를 누르고 당일 · 주간 · 월간과 받을 파트를 골라요. 홈 화면에도 나와요. 당일은 다음 날, 주간은 월요일, 월간은 1일이 되면 저절로 빈칸이 돼요. 날짜를 되돌리면 지난 것도 보여요.', 'notice'],
+        ['처리된 지시는 어떻게 표시해요?', '한 줄에 지시 하나씩 쓰고, 끝난 줄 앞의 칸을 체크해요. 줄이 그어지고 모든 선생님 화면에 보여요. 다시 누르면 풀려요.', 'notice'],
+        ['업무일지를 엑셀로 받을 수 있어요?', '[엑셀 받기]에서 하루 · 그 주 · 그달을 골라요. 하루가 시트 하나예요. 관리자와 전달사항 권한이 있는 선생님에게만 보여요.', 'notice'],
         ['근무 / 휴무는 어디서 바꿔요?', '현황판의 근무 칸을 누르면 바뀌어요. 한 달치를 한꺼번에 바꿀 때는 [근무표] 탭이 편해요.', 'duty'],
       ],
       tour: [
@@ -6009,6 +6013,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         { at: ['#dyKpis', '#dyMiss'], t: '작성 현황', d: '누가 아직 안 썼는지, 누가 휴무인지 보여 줘요.' },
         { at: '#dyNotice', t: '부원장 전달사항', d: '당일 · 주간 · 월간으로 나뉘어 있어요.' },
         { at: '#dyNoticeEdit', ok: 'notice', t: '전달사항 쓰기', d: '전달사항 권한이 있는 선생님에게만 보이는 버튼이에요.' },
+        { at: '#dyXls', ok: 'notice', t: '엑셀 받기', d: '하루 · 그 주 · 그달 업무일지를 엑셀로 받아요.' },
         { at: '#dyMine', t: '내 업무일지', d: '여기에 써요. 오른쪽 위에 저장됐는지 나와요.' },
         { at: '#dySave', t: '저장', d: '**꼭 눌러 주세요.** 누르기 전에는 다른 선생님에게 보이지 않아요.' },
         { at: '#dyBody tbody tr:not(.grp), #dyBody .ex-card', t: '현황판', d: '파트 선생님들의 업무와 **인계사항**이에요. 아직 안 쓴 선생님이 위에 나와요.' },
@@ -6249,7 +6254,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         const myPart = me ? me.part : 'all', kinds = { day: ['당일', 'b'], week: ['주간', 'g'], month: ['월간', 'g'] };
         const ns = (D.notices || []).filter(x => x.part === '전체' || myPart === 'all' || x.part === myPart || !D.me.member);
         todo.push(`<div class="hc"><div class="hc-t">부원장님 지시사항 ${hmLink('diary', '더 보기')}</div>${ns.length ? ns.sort((a, b) => ['day', 'week', 'month'].indexOf(a.kind) - ['day', 'week', 'month'].indexOf(b.kind)).slice(0, 5)
-          .map(x => `<div class="hm-li"><span class="hm-pill ${kinds[x.kind]?.[1] || 'g'}">${kinds[x.kind]?.[0] || ''}</span><span class="hm-tx">${esc(x.body)}</span></div>`).join('') : '<div class="hm-s">지시사항이 없어요.</div>'}</div>`);
+          .map(x => `<div class="hm-li"><span class="hm-pill ${kinds[x.kind]?.[1] || 'g'}">${kinds[x.kind]?.[0] || ''}</span><span class="hm-tx">${dyLines(x, false)}</span></div>`).join('') : '<div class="hm-s">지시사항이 없어요.</div>'}</div>`);
       }
     }
     if (todo.length) out.push(`<div class="hm-sec">오늘 할 것</div><div class="hm-g3">${todo.join('')}</div>`);
@@ -7185,6 +7190,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     $('dyParts').innerHTML = [...parts, 'all'].map(p => `<button type="button" data-dp="${esc(p)}" class="${p === D.part ? 'on' : ''}">${p === 'all' ? '전체' : esc(p)}</button>`).join('');
     $('dyAdmin').classList.toggle('hidden', !me.admin);
     $('dyNoticeEdit').classList.toggle('hidden', !(me.notice ?? me.manage));
+    $('dyXls').classList.toggle('hidden', !dyXlsOk());
     // KPI (명단에 있고 현황판에 넣는 선생님만 셈)
     const inPart = (m) => D.part === 'all' || m.part === D.part;
     // 현황판 순서: 파트 순서는 그대로, 파트 안에서 미작성 → 작성완료 → 휴무 → 명단 밖
@@ -7241,10 +7247,31 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const ns = S.dy.data?.notices || [];
     return DY_KIND.map(([k, label]) => ({ k, label, items: ns.filter(x => x.kind === k && (x.part === '전체' || part === 'all' || x.part === part)) }));
   }
+  // 처리 체크(89단계): 한 줄 = 지시 하나. done = [{t: 그 줄 글자, name, at}]. 89단계 전이면 done 이 없어 예전처럼 글만 보임
+  const dyDoneOf = (x, line) => (x.done || []).find(d => d.t === line);
+  function dyLines(x, can) {
+    if (!Array.isArray(x.done)) return esc(x.body);
+    return String(x.body).split('\n').map((l, i) => {
+      if (!l.trim()) return '';
+      const d = dyDoneOf(x, l), tip = d ? ` title="${esc(d.name || '')} · ${esc(dyTime(d.at))} 처리"` : '', t = `<span class="t${d ? ' dy-dn' : ''}">${esc(l)}</span>`;
+      return can ? `<label class="dy-ln"${tip}><input type="checkbox" data-dck="${i}" data-p="${esc(x.part)}" data-k="${esc(x.kind)}" ${d ? 'checked' : ''}>${t}</label>` : `<div class="dy-ln"${tip}>${d ? '<span aria-label="처리됨">✓</span>' : ''}${t}</div>`;
+    }).join('');
+  }
+  $('dyNotice').addEventListener('change', async (ev) => {
+    const c = ev.target.closest('[data-dck]'); if (!c) return;
+    const x = (S.dy.data?.notices || []).find(n => n.part === c.dataset.p && n.kind === c.dataset.k); if (!x) return;
+    const on = c.checked; c.disabled = true;
+    try {
+      const { data, error } = await db.rpc('work_diary_notice_check', { p_part: x.part, p_kind: x.kind, p_key: x.key_day, p_line: String(x.body).split('\n')[+c.dataset.dck], p_done: on });
+      if (error) throw error;
+      const now = (S.dy.data?.notices || []).find(n => n.part === x.part && n.kind === x.kind && n.key_day === x.key_day); if (now) now.done = data || [];
+      if (S.dy.data) renderDiaryNotice();
+    } catch (e) { toast(dyErr(e), { err: true }); loadDiary(true); c.checked = !on; c.disabled = false; }
+  });
   function renderDiaryNotice() {
     const D = S.dy;
     $('dyNotice').innerHTML = dyNoticesFor(D.part).map(c => `<div class="dy-nc"><div class="h">${c.label}</div>${c.items.length
-      ? c.items.map(x => `<div class="dy-txt">${(D.part === 'all' || x.part === '전체') ? `<small class="tch-b" style="margin:0 4px 0 0">${esc(x.part)}</small>` : ''}${esc(x.body)}</div><div class="meta2">${esc(x.by || '')} · ${esc(dyTime(x.updated_at))}</div>`).join('')
+      ? c.items.map(x => `<div class="dy-txt">${(D.part === 'all' || x.part === '전체') ? `<small class="tch-b" style="margin:0 4px 0 0">${esc(x.part)}</small>` : ''}${dyLines(x, !!D.data.me.notice)}</div><div class="meta2">${esc(x.by || '')} · ${esc(dyTime(x.updated_at))}</div>`).join('')
       : '<div style="color:var(--mute)">없음</div>'}</div>`).join('');
   }
   // 내 일지: 쓰고 있는 글(drafts)은 새로고침해도 그대로
@@ -7328,7 +7355,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     d.innerHTML = stShell(`${dayLabel(D.day)} 기준 · 주간은 그 주(월~일), 월간은 그달 전체에 보여요`, '부원장 전달사항', `
       <div class="sh-sec"><div class="h">파트</div><div class="seg" id="dyNP" style="flex-wrap:wrap">${parts.map(p => `<button type="button" data-np="${esc(p)}" class="${p === part ? 'on' : ''}">${esc(p)}</button>`).join('')}</div></div>
       ${DY_KIND.map(([k, label]) => `<label class="sh-sec"><span class="h">${label}</span><textarea id="dyN_${k}" data-nk="${k}" rows="3" maxlength="4000"></textarea></label>`).join('')}
-      <p class="sms-note" style="margin:0">'전체'에 쓰면 모든 파트 현황판에 보여요. 칸을 비우고 저장하면 지워져요. 파트를 바꿔도 쓰던 글은 남아 있고, [저장]을 누르면 고친 파트가 모두 저장돼요.</p>
+      <p class="sms-note" style="margin:0">'전체'에 쓰면 모든 파트 현황판에 보여요. 한 줄에 지시 하나씩 쓰면 줄마다 처리 체크를 할 수 있어요. 칸을 비우고 저장하면 지워져요. 파트를 바꿔도 쓰던 글은 남아 있고, [저장]을 누르면 고친 파트가 모두 저장돼요.</p>
       <div style="display:flex;gap:8px"><button type="button" class="btn-line" data-x style="margin-left:auto">닫기</button><button type="button" class="btn-dark" data-go>저장</button></div>`, 560);
     d.classList.remove('hidden'); fill();
     d.oninput = (ev) => { const t = ev.target.closest('[data-nk]'); if (!t) return; drafts[part][t.dataset.nk] = t.value; marks(); };
@@ -7355,6 +7382,88 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       } catch (e) { b.disabled = false; toast(dyErr(e), { err: true }); loadDiary(true); }
     };
   };
+  // 업무일지 엑셀: 하루 = 시트 하나. 날마다 work_diary_board 를 불러 만듦 (새 SQL 없음)
+  //  특이사항 · 인계사항에 학생 이름이 있을 수 있어 관리자 · 전달사항 권한이 있는 선생님에게만 버튼을 보임 (넓히려면 여기만)
+  const dyXlsOk = () => { const me = S.dy.data?.me; return !!(me && (me.admin || me.notice)); };
+  const DX = { r: 'day', part: 'all', busy: false, stop: false, msg: '' };
+  function dxDays() {
+    const day = S.dy.day, today = S.dy.data.today; if (DX.r === 'day') return [day];
+    const a = DX.r === 'week' ? wkMonOf(day) : day.slice(0, 8) + '01', out = [];
+    for (let d = a; d <= today && (DX.r === 'week' ? d < addDays(a, 7) : d.slice(0, 7) === a.slice(0, 7)); d = addDays(d, 1)) out.push(d);
+    return out;
+  }
+  $('dyXls').onclick = () => { if (!dyXlsOk() || DX.busy) return; DX.r = 'day'; DX.part = S.dy.part || 'all'; DX.msg = ''; dxDraw(); };
+  function dxDraw() {
+    const d = $('smsDlg'), days = dxDays(), dis = DX.busy ? 'disabled' : '';
+    const seg = (key, cur, items) => `<div class="seg" style="flex-wrap:wrap">${items.map(([v, n]) => `<button type="button" data-${key}="${esc(v)}" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" ${dis}>${esc(n)}</button>`).join('')}</div>`;
+    d.innerHTML = stShell(days.length ? (days.length > 1 ? `${dayLabel(days[0])} ~ ${dayLabel(days[days.length - 1])}` : dayLabel(days[0])) : '아직 오지 않은 기간이에요', '업무일지 엑셀 받기', `
+      <div class="sh-sec"><div class="h">기간 (위쪽 날짜 기준)</div>${seg('dxr', DX.r, [['day', '하루'], ['week', '그 주'], ['month', '그달']])}</div>
+      <div class="sh-sec"><div class="h">파트</div>${seg('dxp', DX.part, [...dyParts().map(p => [p, p]), ['all', '전체']])}</div>
+      <p class="sms-note" style="margin:0">하루가 시트 하나예요. 부원장 전달사항과 현황판이 같이 들어가요. 그 주 · 그달은 오늘까지만, 일지를 아무도 안 쓴 날은 빼고 받아요.<br>학생 이름이 적혀 있을 수 있어요. 업무용으로만 쓰고, 다 쓴 파일은 지워 주세요.</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><span class="meta2" role="status" style="margin-right:auto">${esc(DX.msg)}</span><button type="button" class="btn-line" data-x>${DX.busy ? '그만 받기' : '닫기'}</button><button type="button" class="btn-dark" data-go ${DX.busy || !days.length ? 'disabled' : ''}>${DX.busy ? '만드는 중…' : '엑셀 받기'}</button></div>`, 520);
+    d.classList.remove('hidden');
+    d.onclick = (e) => {
+      if (DX.busy) { if (e.target.closest('[data-x]')) DX.stop = true; return; }
+      if (e.target === d || e.target.closest('[data-x]')) return stClose();
+      const r = e.target.closest('[data-dxr]'), p = e.target.closest('[data-dxp]');
+      if (r) { DX.r = r.dataset.dxr; DX.msg = ''; return dxDraw(); } if (p) { DX.part = p.dataset.dxp; DX.msg = ''; return dxDraw(); }
+      if (e.target.closest('[data-go]')) dxMake(days);
+    };
+  }
+  async function dxMake(days) {
+    const part = DX.part, one = DX.r === 'day';
+    const say = (m) => { DX.msg = m; const el = $('smsDlg').querySelector('[role=status]'); if (el) el.textContent = m; };
+    const stopped = () => { if (DX.stop) throw Object.assign(new Error('받기를 멈췄어요.'), { stop: true }); };
+    DX.busy = true; DX.stop = false; DX.msg = '도구를 불러오는 중…'; dxDraw();
+    try {
+      const X = await loadExcelJS(), wb = new X.Workbook(); let cnt = 0;
+      for (const [i, day] of days.entries()) {      // 하루씩 차례로 (한꺼번에 부르면 다른 선생님 화면이 느려질 수 있음)
+        stopped(); say(`${dayLabel(day)} 불러오는 중… (${i + 1}/${days.length})`);
+        const { data, error } = await db.rpc('work_diary_board', { p_day: day }); if (error) throw error;
+        const list = (data.members || []).filter(m => m.in_board && (part === 'all' || m.part === part));
+        if (!one && !list.some(m => m.diary)) continue;
+        dxSheet(wb, day, part, list, (data.notices || []).filter(x => part === 'all' || x.part === part || x.part === '전체')); cnt++;
+      }
+      stopped();
+      if (!cnt) throw new Error('이 기간에는 쓴 업무일지가 없어요.');
+      const buf = await wb.xlsx.writeBuffer(); stopped();
+      const nm = one ? days[0] : DX.r === 'week' ? `${days[0]}~${days[days.length - 1].slice(5)}` : days[0].slice(0, 7);
+      clDownload({ blob: new Blob([buf], { type: XL_MIME }), name: `업무일지_${part === 'all' ? '전체' : part.replace(/[\\/:*?"<>|]/g, '')}_${nm}.xlsx` });
+      DX.busy = false; DX.msg = ''; stClose(); toast(`업무일지 엑셀을 내려받았어요. (${cnt}일)`);
+    } catch (e) { DX.busy = false; DX.msg = ''; dxDraw(); toast(dyErr(e), { err: !e.stop }); }
+  }
+  function dxSheet(wb, day, part, list, notices) {
+    const ws = wb.addWorksheet(`${+day.slice(5, 7)}.${+day.slice(8)}(${WD[new Date(day + 'T00:00:00Z').getUTCDay()]})`, { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .3, right: .3, top: .4, bottom: .4, header: .2, footer: .2 } } });
+    const W = [10, 14, 8, 52, 7, 30, 30, 11, 13]; W.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+    const line = { style: 'thin', color: { argb: 'FFD5D9E0' } }, bd = { top: line, bottom: line, left: line, right: line };
+    // 줄 높이: 한글은 두 칸으로 보고 줄 수를 셈 (엑셀 한 줄 높이는 409까지)
+    const rows = (t, w) => String(t ?? '').split('\n').reduce((a, l) => a + Math.max(1, Math.ceil([...l].reduce((x, ch) => x + (ch > '\u00ff' ? 2 : 1), 0) / (w - 2))), 0);
+    const high = (n, k) => { ws.getRow(n).height = Math.min(409, Math.max(20, k * 14 + 6)); };
+    const put = (n, c, v, o = {}) => { const x = ws.getCell(n, c); x.value = v; x.font = wkFont(o.font); x.border = bd; x.alignment = { vertical: o.mid ? 'middle' : 'top', horizontal: o.mid ? 'center' : 'left', wrapText: true }; if (o.fill) x.fill = wkFill(o.fill); return x; };
+    const roster = list.filter(m => !m.gone), n = { done: 0, off: 0, todo: 0 }; roster.forEach(m => n[dyState(m)]++);
+    const need = roster.length - n.off;
+    ws.getCell(1, 1).value = `${day.slice(0, 4)}년 ${dayLabel(day)} 업무일지 · ${part === 'all' ? '전체' : part}`; ws.getCell(1, 1).font = wkFont({ bold: true, size: 14 }); ws.getRow(1).height = 24;
+    ws.getCell(2, 1).value = `전체 ${roster.length}명 · 작성 완료 ${n.done}명 · 휴무 ${n.off}명 · 미작성 ${n.todo}명 · 제출 진행률 ${(need > 0 ? n.done / need * 100 : 0).toFixed(1)}%`; ws.getCell(2, 1).font = wkFont({ color: { argb: 'FF5B6472' } });
+    let r = 4; ws.getCell(r, 1).value = '부원장 전달사항'; ws.getCell(r, 1).font = wkFont({ bold: true, size: 11 }); r++;
+    DY_KIND.forEach(([k, label]) => {
+      const run = [], tag = (x) => part === 'all' || x.part === '전체' ? `[${x.part}] ` : '';
+      notices.filter(x => x.kind === k).forEach(x => String(x.body).split('\n').filter(l => l.trim()).forEach((l, i) => {
+        const d = dyDoneOf(x, l), mark = Array.isArray(x.done) ? (d ? '☑ ' : '☐ ') : '';
+        run.push({ font: wkFont(), text: (run.length ? '\n' : '') + mark + (i ? '' : tag(x)) }, { font: wkFont(d ? { strike: true, color: { argb: 'FF8A93A3' } } : {}), text: l });
+      }));
+      ws.mergeCells(r, 1, r, 2); ws.mergeCells(r, 3, r, 9); put(r, 1, label, { mid: true, fill: 'EEF1F5', font: { bold: true } }); put(r, 3, run.length ? { richText: run } : '없음');
+      high(r, rows(run.map(x => x.text).join(''), W.slice(2).reduce((a, b) => a + b, 0))); r++;
+    });
+    r++; const head = r;
+    ['파트', '담임명', '근무', '금일 주요 업무', '상담', '특이사항', '인계사항', '작성 상태', '저장 시각'].forEach((h, i) => put(r, i + 1, h, { mid: true, fill: 'EEF1F5', font: { bold: true } })); high(r, 1); r++;
+    list.forEach(m => {      // 순서 = 명단 순서 (날마다 같은 자리)
+      const s = dyState(m), w = m.diary || {}, fill = s === 'off' ? 'F1F3F6' : '';
+      [m.part, m.name + (m.gone ? ' (명단 밖)' : ''), m.duty, w.main_work || '', m.diary ? +w.counsel || 0 : '', w.special || '', w.handover || '', { done: '작성완료', off: '휴무', todo: '미작성' }[s], dyTime(w.updated_at)]
+        .forEach((v, i) => put(r, i + 1, v, { mid: ![3, 5, 6].includes(i), fill, font: i === 7 && s === 'todo' ? { bold: true, color: { argb: 'FFC2410C' } } : {} }));
+      high(r, Math.max(rows(w.main_work, W[3]), rows(w.special, W[5]), rows(w.handover, W[6]))); r++;
+    });
+    if (!list.length) ws.getCell(r, 1).value = '이 파트에는 선생님이 없어요.'; else ws.autoFilter = { from: { row: head, column: 1 }, to: { row: r - 1, column: 9 } };
+  }
   // 명단 설정 (관리자만)
   $('dyAdmin').onclick = async () => {
     if (!S.dy.data?.me.admin) return;
