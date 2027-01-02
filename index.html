@@ -55,6 +55,13 @@ nav.subtabs button.fv-s[aria-pressed="true"],.favs .fv-i{color:#D97706}
 .favs .fv-i{flex-shrink:0;font-size:15px;line-height:1}
 .favs button{min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--sub);font-size:13px;font-weight:700;white-space:nowrap;flex-shrink:0}
 .favs button.on{border-color:var(--ink);color:var(--ink)}
+.favs [data-fv]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none} .favs [data-fv].drag{opacity:.55;border-style:dashed;border-color:var(--ok)}
+.favs.moving,.favs.moving button{cursor:grabbing}
+.favs .fv-o{display:none;border-color:transparent;text-decoration:underline;padding:0 8px}
+@media (any-pointer:coarse){ .favs .fv-o{display:inline-block} }
+.favs.ed{flex-wrap:wrap} .favs.ed [data-fv].sel{background:var(--ok);border-color:var(--ok);color:#fff}
+.favs .fv-bar{display:flex;align-items:center;gap:6px;width:100%} .favs .fv-bar button{min-height:40px;color:var(--ink);border-color:#D5D9E0} .favs .fv-bar button:disabled{opacity:.4}
+.favs .fv-bar .fin{margin-left:auto;background:var(--ink);border-color:var(--ink);color:#fff}
 .datebox{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:14px}
 .icon-btn{width:40px;height:40px;border-radius:10px;border:1px solid #D5D9E0;background:#fff;display:inline-flex;align-items:center;justify-content:center}
 .datebox .d{font-weight:700;min-width:118px;text-align:center;line-height:1.25}
@@ -476,7 +483,7 @@ tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 #F59E0B} tr.lv-out td:first-c
   .top-in{padding:10px 14px} nav.subtabs{padding:0 8px} nav.subtabs button{padding:0 11px}
   nav.subtabs button[data-g]{padding-right:11px} nav.subtabs button[data-g].on{padding-right:4px}
   nav.subtabs button.fv-s{min-width:40px;padding:0 8px 0 4px;margin-right:0;font-size:18px} nav.subtabs button.fv-s:not(.cur){display:none}
-  .favs{padding:0 14px 8px} .favs button{min-height:36px}
+  .favs{padding:0 14px 8px} .favs button{min-height:36px} .favs .fv-o{display:inline-block}
   main{padding:10px 14px 110px}
   .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   button.kpi .l .go{display:none}
@@ -5400,18 +5407,31 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   }
 
   // ---------- 탭 즐겨찾기 ----------
-  //  세부 탭 옆 ☆ → 위쪽 줄에 추가 (5개까지). 이 기기에만, 계정마다 따로 저장 (localStorage workFav:아이디). 서버에는 안 보냄
+  //  세부 탭 옆 ☆ → 위쪽 줄에 추가 (8개까지). 이 기기에만, 계정마다 따로 저장 (localStorage workFav:아이디). 서버에는 안 보냄
   //  권한이 꺼진 탭은 저장은 남기고 보이지만 않게 → 권한이 다시 켜지면 돌아와요
-  const FAV_MAX = 5;
+  const FAV_MAX = 8;
   const favSaved = () => { try { const a = JSON.parse(ls.get(S.favKey, '[]')); return Array.isArray(a) ? [...new Set(a)] : []; } catch (e) { return []; } };
   const favBtns = () => [...$('subNav').querySelectorAll('[data-g]')].filter(b => b.dataset.g !== 'home');
   const favList = () => { const ok = favBtns().map(tabKey).filter(tabAllowed); return favSaved().filter(k => ok.includes(k)).slice(0, FAV_MAX); };
   favBtns().forEach(b => b.insertAdjacentHTML('afterend', `<button type="button" class="fv-s" data-fvs="${tabKey(b)}"></button>`));
+  //  순서 바꾸기: 마우스는 끌기, 터치는 길게 누르거나 [순서 바꾸기] → 고르고 ◀ ▶. favEd = 순서 바꾸는 중 { sel: 고른 탭, tab: 그때 보던 탭 }
+  let favEd = null, favSkip = 0;                        // favSkip: 끌기 · 길게 누르기 바로 뒤의 누름은 무시
+  function favOrder(order) {                            // 보이는 것끼리만 자리를 바꿈 (권한이 꺼져 숨은 탭은 제자리)
+    const saved = favSaved(), q = order.filter(k => saved.includes(k)), want = q.join(), rest = [...q];
+    ls.set(S.favKey, JSON.stringify(saved.map(k => q.includes(k) ? rest.shift() : k)));
+    if (favList().filter(k => q.includes(k)).join() !== want) toast('이 브라우저에는 저장할 수 없어요. 시크릿 창인지 확인해 주세요.', { err: true });
+  }
+  function favEdit(sel) { favEd = sel ? { sel, tab: S.tab } : null; favRender(); fitScrollers(); }
   function favRender() {
-    const list = S.permAt ? favList() : [], nav = $('favNav'), key = list.join();      // 권한을 받기 전에는 안 보여 줌
+    const list = S.permAt ? favList() : [], nav = $('favNav');      // 권한을 받기 전에는 안 보여 줌
+    if (favEd && (favEd.tab !== S.tab || list.length < 2 || !list.includes(favEd.sel))) favEd = null;      // 다른 탭으로 가면 끝
+    const at = favEd ? list.indexOf(favEd.sel) : -1, key = list.join() + (favEd ? '|' + favEd.sel : '');
     if (nav.dataset.k !== key) {
       nav.dataset.k = key;
-      nav.innerHTML = '<span class="fv-i" aria-hidden="true">★</span>' + list.map(k => `<button type="button" data-fv="${k}">${esc(hpName(k))}</button>`).join('');
+      nav.innerHTML = '<span class="fv-i" aria-hidden="true">★</span>' + list.map(k => `<button type="button" data-fv="${k}"${favEd ? ` class="${k === favEd.sel ? 'sel' : ''}" aria-pressed="${k === favEd.sel}"` : list.length > 1 ? ' title="끌어서 순서를 바꿀 수 있어요"' : ''}>${esc(hpName(k))}</button>`).join('')
+        + (favEd ? `<span class="fv-bar"><button type="button" data-fvm="-1" ${at ? '' : 'disabled'}>◀ 앞으로</button><button type="button" data-fvm="1" ${at < list.length - 1 ? '' : 'disabled'}>뒤로 ▶</button><button type="button" class="fin" data-fvd>완료</button></span>`
+          : list.length > 1 ? '<button type="button" class="fv-o" data-fvo>순서 바꾸기</button>' : '');
+      nav.classList.toggle('ed', !!favEd);
     }
     nav.classList.toggle('hidden', !list.length);
     nav.querySelectorAll('[data-fv]').forEach(b => { const on = b.dataset.fv === S.tab; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -5429,13 +5449,50 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     ls.set(S.favKey, JSON.stringify(next));
     if (favList().includes(k) === on) return toast('이 브라우저에는 저장할 수 없어요. 시크릿 창인지 확인해 주세요.', { err: true });
     favRender(); fitScrollers();                          // 줄이 생기거나 없어지면 목록 높이도 다시 맞춤
+    if (!on) $('favNav').scrollLeft = 1e4;                // 휴대폰: 방금 넣은 것이 보이게
     toast(on ? '즐겨찾기에서 뺐어요.' : '즐겨찾기에 넣었어요. 이 기기에서만 보여요.');
   });
   $('favNav').onclick = (e) => {
+    if (Date.now() < favSkip) return;
+    if (e.target.closest('[data-fvo]')) { const l = favList(); return favEdit(l.includes(S.tab) ? S.tab : l[0]); }
+    if (e.target.closest('[data-fvd]')) return favEdit(null);
+    const m = e.target.closest('[data-fvm]');
+    if (m) {
+      const l = favList(), i = l.indexOf(favEd.sel), j = i + +m.dataset.fvm; if (i < 0 || j < 0 || j >= l.length) return;
+      [l[i], l[j]] = [l[j], l[i]]; favOrder(l); favRender(); fitScrollers();
+      const f = $('favNav').querySelector(`[data-fvm="${m.dataset.fvm}"]:not(:disabled)`) || $('favNav').querySelector('[data-fvd]'); f.focus({ preventScroll: true }); return;
+    }
     const b = e.target.closest('[data-fv]'); if (!b) return;
+    if (favEd) return favEdit(b.dataset.fv);
     hpBtnOf(b.dataset.fv).click();                        // 원래 탭을 누른 것과 똑같이 (자료 불러오기 포함)
     [$('grpNav'), $('subNav')].forEach(n => { const o = n.querySelector('button.on'); if (o && n.scrollWidth > n.clientWidth) n.scrollLeft += o.getBoundingClientRect().left - n.getBoundingClientRect().left - 40; });
   };
+  $('favNav').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('[data-fv]'), nav = $('favNav'); favSkip = 0; if (!b || e.button || favList().length < 2) return;
+    const x0 = e.clientX, y0 = e.clientY, mouse = e.pointerType === 'mouse', id = e.pointerId; let drag = false, held = false;
+    const hold = mouse || favEd ? 0 : setTimeout(() => { held = true; favSkip = Date.now() + 3000; favEdit(b.dataset.fv); }, 500);      // 터치: 길게 누르기
+    const chips = () => [...nav.querySelectorAll('[data-fv]')];
+    const move = (ev) => {
+      if (ev.pointerId !== id) return;
+      if (!mouse) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) clearTimeout(hold); return; }
+      if (!ev.buttons) return end(ev);
+      if (!drag) { if (Math.abs(ev.clientX - x0) < 6) return; drag = true; b.classList.add('drag'); nav.classList.add('moving'); }
+      const o = chips().filter(c => c !== b), next = o.find(c => { const r = c.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2; });
+      if (next) { if (b.nextElementSibling !== next) nav.insertBefore(b, next); } else if (o.length && o[o.length - 1].nextElementSibling !== b) o[o.length - 1].after(b);
+    };
+    const end = (ev) => {
+      if (ev.type === 'keydown' ? ev.key !== 'Escape' : ev.pointerId !== id) return;
+      clearTimeout(hold); ['pointermove', 'pointerup', 'pointercancel', 'keydown'].forEach((t, i) => window.removeEventListener(t, i ? end : move, true));
+      if (held) favSkip = Date.now() + 100;
+      if (!drag) return;
+      favSkip = ev.type === 'keydown' ? Date.now() + 1500 : Date.now() + 100;
+      b.classList.remove('drag'); nav.classList.remove('moving');
+      if (b.isConnected && !['keydown', 'pointercancel'].includes(ev.type)) favOrder(chips().map(c => c.dataset.fv));      // Esc = 취소
+      nav.dataset.k = ''; favRender();
+    };
+    ['pointermove', 'pointerup', 'pointercancel', 'keydown'].forEach((t, i) => window.addEventListener(t, i ? end : move, true));
+  });
+  $('favNav').addEventListener('contextmenu', (e) => { if (e.target.closest('[data-fv]') && matchMedia('(any-pointer:coarse)').matches) e.preventDefault(); });      // 길게 누를 때 뜨는 메뉴 막기
 
   $('tabAtt').onclick = () => setTab('att');
   $('tabHome').onclick = () => { setTab('home'); loadHome(); };
@@ -6029,7 +6086,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <h3>쓰는 순서</h3><ol>${H.steps.map(s => [].concat(s)).filter(s => hpOk(s[1])).map(s => `<li>${hpTxt(s[0])}</li>`).join('')}</ol>
         <h3>자주 묻는 것</h3>${H.faq.filter(f => hpOk(f[2])).map(([q, a]) => `<details><summary>${hpTxt(q)}</summary><p>${hpTxt(a)}</p></details>`).join('')}`
       : '<p>이 탭 설명은 아직 준비 중이에요.</p>'}
-        <h3>즐겨찾기</h3><p>${hpTxt('세부 탭 이름 옆 **☆**를 누르면 위쪽 줄에 들어가서 한 번에 갈 수 있어요. **5개까지** 넣을 수 있고, **★**를 다시 누르면 빠져요. 휴대폰에서는 보고 있는 탭 옆에만 ☆가 나와요. 이 기기에만 저장되니 PC와 휴대폰에서 따로 골라 주세요.')}</p>
+        <h3>즐겨찾기</h3><p>${hpTxt('세부 탭 이름 옆 **☆**를 누르면 위쪽 줄에 들어가서 한 번에 갈 수 있어요. **8개까지** 넣을 수 있고, **★**를 다시 누르면 빠져요. 순서는 PC에서는 **끌어서**, 휴대폰 · 아이패드에서는 길게 누르거나 [순서 바꾸기]를 눌러 바꿔요. 휴대폰에서는 보고 있는 탭 옆에만 ☆가 나와요. 이 기기에만 저장되니 PC와 휴대폰에서 따로 골라 주세요.')}</p>
         ${others.length ? `<h3>다른 탭 설명</h3><div class="hp-tabs">${others.map(x => `<button type="button" data-hpk="${x}">${esc(hpName(x))}</button>`).join('')}</div>` : ''}</div></div>`;
   }
   function openHelp(k) { HP.open = true; HP.key = k || S.tab; renderHelp(); $('help').classList.remove('hidden'); $('helpBtn').setAttribute('aria-expanded', 'true'); $('help').firstElementChild.focus({ preventScroll: true }); }
