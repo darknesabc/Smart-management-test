@@ -481,6 +481,10 @@ tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 #F59E0B} tr.lv-out td:first-c
 .sms-r .r-act{display:flex;gap:6px;flex:none}
 .sms-r .btn-line{min-height:34px;padding:0 10px;font-size:13px;border-radius:9px;white-space:nowrap}
 .sms-r:hover{background:#FAFBFC}
+.sms-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.sms-find input{flex:0 1 380px;min-width:0;height:44px;border:1px solid #D5D9E0;border-radius:12px;padding:0 14px;font-size:14px;background:#fff}
+.sms-find .msg{font-size:13px;line-height:1.5;color:#78350F;background:#FEF3C7;border-radius:10px;padding:7px 12px}
+.sms-none{padding:20px;color:var(--sub)}
 .sms-fold{border:1px solid #D5D9E0;background:#fff;border-radius:9px;min-height:34px;padding:0 12px;font-size:13px;font-weight:700;color:var(--ink)}
 @media (min-width:1200px){
   .sms-rows.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -492,6 +496,7 @@ tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 #F59E0B} tr.lv-out td:first-c
   .sms-r .seat{grid-row:1/3} .sms-r .who2{grid-column:2;grid-row:1} .sms-r .ph{grid-column:2;grid-row:2;font-size:13px}
   .sms-r .r-act{grid-column:3;grid-row:1/3;flex-direction:column}
   .sms-r .btn-line,.sms-fold{min-height:40px}
+  .sms-find input{flex:1 1 100%;font-size:16px}
 }
 .mini8{display:flex;gap:3px}
 .mini8 i{width:18px;height:18px;border-radius:5px;font-style:normal;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;border:1px solid #D5D9E0;color:var(--sub);background:#fff}
@@ -824,7 +829,14 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <label class="ctl">담임 <select id="smsT"><option value="">전체</option></select></label>
         <label class="chk"><input type="checkbox" id="smsOut"> 퇴원예정도 보내기</label>
       </div>
-      <div id="smsBody"></div>
+      <div id="smsBody">
+        <div id="smsTop"></div>
+        <div id="smsFind" class="sms-find hidden">
+          <input type="search" id="smsQ" placeholder="두 명단에서 찾기: 이름 · 좌석 · 학번 · 담임 · 사유" aria-label="문자 명단 검색" autocomplete="off">
+          <span id="smsQMsg" class="msg hidden" role="status"></span>
+        </div>
+        <div id="smsLists"></div>
+      </div>
     </div>
     <div id="absListView">
     <div class="kpis" id="absKpis"></div>
@@ -1300,7 +1312,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       if (!data) return;
       const was = sig(), had = !!S.perm; putPerm(data); if (sig() === was) return;
       const tab = S.tab;
-      S.hm.at = S.dy.at = S.du.at = 0; if (!tabAllowed('abs')) { S.sms = null; $('smsBody').innerHTML = ''; }
+      S.hm.at = S.dy.at = S.du.at = 0; if (!tabAllowed('abs')) { S.sms = null; smsFindClear(); smsPut(''); }
       S.st.list = null; S.lf.list = null; $('stBody').innerHTML = ''; $('lfBody').innerHTML = '';      // 권한이 빠졌을 때 앞에서 받은 명단이 남지 않게
       applyPerm();
       if (S.tab !== tab) { const d = $('smsDlg'); if (!d.classList.contains('hidden')) stClose(); }                    // 막힌 탭에서 열어 둔 창도 닫음
@@ -1714,7 +1726,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const ROUNDS = [1, 4, 7];
   function defaultRound() { const h = new Date(serverNow() + 9 * 3600e3).getUTCHours(); return h < 11 ? 1 : h < 16 ? 4 : 7; }
   function setAbsMode(m) {
-    S.absMode = m;
+    S.absMode = m; smsFindClear();
     $('absMode').querySelectorAll('[data-am]').forEach(b => b.classList.toggle('on', b.dataset.am === m));
     $('smsView').classList.toggle('hidden', m !== 'sms'); $('absListView').classList.toggle('hidden', m === 'sms');
     if (m === 'sms') { if (!S.smsR) S.smsR = defaultRound(); loadSms(); }
@@ -1730,7 +1742,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       if (S.smsKey !== key) return;
       S.smsTpl = tpl && !tpl.error ? tpl.data : null;
       S.sms = data; if (S.tab === 'abs' && S.absMode === 'sms') renderSms();
-    } catch (e) { if (S.smsKey === key && !S.sms) $('smsBody').innerHTML = `<div class="empty-note" style="color:var(--late)">${esc(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.'))}</div>`; }
+    } catch (e) { if (S.smsKey === key && !S.sms) smsPut(`<div class="empty-note" style="color:var(--late)">${esc(isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : (e.message || '불러오지 못했어요.'))}</div>`); }
   }
   function smsCompute(o) {               // o: 홈에서 부를 때 { R, data } (담임 고르기 · 퇴원예정 체크는 안 봄)
     o = o || {}; const SM = o.R ? o.data : S.sms;
@@ -1764,13 +1776,38 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const roundText = (R) => R === 1 ? '1, 2교시' : `${R}교시`;
   const tplBody = () => (S.smsTpl && S.smsTpl.body) || SMS_DEFAULT;
   const smsText = (R) => tplBody().replace(/\{교시\}/g, roundText(R)).replace(/\{층\}/g, String(S.floor));
+  // 검색: 화면에 보이는 줄만 거름. 복사 · 엑셀 · 발송 완료는 smsCompute 의 전체 명단 그대로
+  const smsQ = () => $('smsQ').value.trim().toLowerCase();
+  function smsFindClear() { $('smsQ').value = ''; }
+  function smsHit(r, texts) {
+    const ws = smsQ().split(/\s+/).filter(Boolean); if (!ws.length) return true;
+    const seat = String(r.seat || '').toLowerCase().replace(/-/g, ''), ph = phoneOf(r).replace(/\D/g, '');
+    const txt = [r.name, r.teacher, r.status === '퇴원예정' ? r.status : '', ...(texts || [])].join(' ').toLowerCase();
+    return ws.every(w => { const k = w.replace(/-/g, '');
+      return txt.includes(w) || (k && seat.includes(k)) || (/^\d{3,}$/.test(k) && String(r.id).includes(k)) || (/^\d{4,}$/.test(k) && ph.includes(k)); });
+  }
+  const smsHitX = (x) => smsHit(x.r, [...x.why.map(w => w.text), ...(x.before || []).map(n => `${n}교시 문자 보냄`), x.forced ? `담임 추가 (${x.by || ''})` : '']);
+  const smsN = (all, hit) => smsQ() ? `${all}명 중 ${hit}명` : `${all}명`;
+  const SMS_NONE = '<div class="sms-none">찾는 학생이 이 명단에 없어요.</div>';
+  function smsPut(top, lists, msg) {          // lists 없음 = 안내만 (검색칸 숨김)
+    $('smsTop').innerHTML = top; $('smsLists').innerHTML = lists || '';
+    $('smsFind').classList.toggle('hidden', lists === undefined);
+    const m = smsQ() && msg ? msg : ''; $('smsQMsg').textContent = m; $('smsQMsg').classList.toggle('hidden', !m);
+  }
+  $('smsQ').addEventListener('input', () => {
+    if (smsQ() && !S.smsQOn) S.smsF = '';           // 찾기 시작하면 두 명단 모두에서
+    S.smsQOn = !!smsQ(); renderSms(); $('smsLists').querySelectorAll('.fit').forEach(el => { el.scrollTop = 0; });
+  });
+  $('smsQ').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && $('smsQ').value) { e.preventDefault(); smsFindClear(); S.smsQOn = false; renderSms(); } });
   function renderSms() {
+    const qk = S.day + '|' + S.floor + '|' + S.smsR; if (S.smsQKey !== qk) { S.smsQKey = qk; smsFindClear(); }   // 날짜 · 층 · 교시가 바뀌면 검색 지움
+    S.smsQOn = !!smsQ();
     const tSel = $('smsT'); const tv = tSel.value; const teachers = [...new Set(S.rows.filter(r => !r.empty && r.teacher).map(r => r.teacher))].sort();
     tSel.innerHTML = '<option value="">전체</option>' + teachers.map(x => `<option ${x === tv ? 'selected' : ''}>${esc(x)}</option>`).join('');
     $('smsRound').innerHTML = ROUNDS.map(n => `<button type="button" data-sr="${n}" class="${S.smsR === n ? 'on' : ''}" aria-pressed="${S.smsR === n}">${n}교시 문자</button>`).join('');
-    if (!S.sms) { $('smsBody').innerHTML = '<div class="empty-note">불러오는 중…</div>'; return; }
+    if (!S.sms) { smsPut('<div class="empty-note">불러오는 중…</div>'); return; }
     const c = smsCompute();
-    if (c.notYet) { $('smsBody').innerHTML = `<div class="empty-note">${c.R}교시는 아직 시작 전이에요.</div>`; return; }
+    if (c.notYet) { smsPut(`<div class="empty-note">${c.R}교시는 아직 시작 전이에요.</div>`); return; }
     if (c.sentIds.size) return renderSmsSent(c);
     if (c.R === 1) { const ids = smsFirst(c).ids; c.skipped = c.skipped.filter(x => !ids.has(x.r.id)); }
     const noPhone = c.targets.filter(x => !phoneOf(x.r)).length;
@@ -1783,10 +1820,11 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
     const showT = F !== 'skip', showS = !F || F === 'skip';
     const fs = smsFirst(c); c.skipped = c.skipped.filter(x => !fs.ids.has(x.r.id));
     const tList = F === 'nophone' ? c.targets.filter(x => !phoneOf(x.r)) : c.targets;
+    const tHits = tList.filter(smsHitX);
     const mine = c.sent.filter(x => x.round === c.R);
     const rule = (c.R === 1 ? '1교시 결석 중에서 이동 · 설문 · 스케줄 · 2교시 출석 · 담임 제외를 뺀 학생이에요.' : `${c.R}교시 결석 중에서 이동 · 설문 · 스케줄 · 담임 제외를 뺀 학생이에요.`) + ' 빠진 학생도 "발송에 추가"로 넣을 수 있어요.';
     const warn = c.R === 1 && c.open < 1 ? '<p class="sms-note warn">아직 2교시 전이라 "2교시 출석" 제외가 반영되지 않았어요. 2교시 출석 체크 뒤에 명단을 뽑아 주세요.</p>' : '';
-    $('smsBody').innerHTML = `
+    smsPut(`
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         ${kb('target', `${c.R}교시 문자 대상`, c.targets.length, 'var(--late)')}
         ${kb('nophone', '연락처 없음', noPhone, noPhone ? 'var(--late)' : 'var(--mute)')}
@@ -1802,10 +1840,10 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <button type="button" class="btn-line" data-sa="list">명단 복사 · 이미지 (담임별)</button>
         <button type="button" class="btn-line" data-sa="csv">엑셀 저장</button>
         <button type="button" class="btn-dark" data-sa="sent" style="margin-left:auto" ${c.targets.length ? '' : 'disabled'}>발송 완료로 표시</button>
-      </div>
-      ${smsLayout(showT ? `<section class="abs-sec"><h3><span style="color:var(--late)">${F === 'nophone' ? `연락처 없는 학생 ${tList.length}명` : `문자 보낼 학생 ${c.targets.length}명`}</span><small>${F === 'nophone' ? '문자를 못 받아요. 다른 연락 방법이 필요해요' : '학부모 연락처로 보내요'}</small></h3>
-          ${tList.length ? smsRows(tList.map(x => smsRow(x, false)), !!F || !(fs.html || c.skipped.length)) : '<div style="padding:20px;color:var(--sub)">보낼 학생이 없어요.</div>'}</section>` : '',
-        showS ? fs.html + smsSkipSec(c.skipped, F) : '')}`;
+      </div>`, smsLayout(showT ? `<section class="abs-sec"><h3><span style="color:var(--late)">${F === 'nophone' ? `연락처 없는 학생 ${smsN(tList.length, tHits.length)}` : `문자 보낼 학생 ${smsN(tList.length, tHits.length)}`}</span><small>${F === 'nophone' ? '문자를 못 받아요. 다른 연락 방법이 필요해요' : '학부모 연락처로 보내요'}</small></h3>
+          ${tList.length && !tHits.length ? SMS_NONE : tList.length ? smsRows(tHits.map(x => smsRow(x, false)), !!F || !(fs.html || c.skipped.length)) : '<div style="padding:20px;color:var(--sub)">보낼 학생이 없어요.</div>'}</section>` : '',
+        showS ? fs.html + smsSkipSec(c.skipped, F) : ''),
+      `보이는 명단만 걸렀어요. 복사 · 엑셀 · 발송 완료는 문자 보낼 학생 ${c.targets.length}명 전체 기준이에요.`);
   }
   // 명단 배치: 넓은 PC = 왼쪽(보낼 · 보낸) | 오른쪽(빠진) 따로 스크롤, 그보다 좁으면 위아래 한 줄
   const smsWideMQ = window.matchMedia('(min-width: 1200px)');
@@ -1817,8 +1855,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   const smsRows = (rows, two) => `<div class="sms-rows${two ? ' two' : ''}">${rows.join('')}</div>`;
   function smsSkipSec(list, F) {          // 좁은 화면에서 길면 접어 둠 (카드를 눌러 이 목록만 볼 때는 펼침)
     if (!list.length) return '';
-    const fold = !F && !smsWideMQ.matches && list.length > 10, open = !fold || S.smsSkipOpen;
-    return `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${list.length}명</span>${fold ? `<button type="button" class="sms-fold" data-sfold aria-expanded="${!!open}">${open ? '접기 ▴' : '펼치기 ▾'}</button>` : '<small>빠진 이유</small>'}</h3>${open ? smsRows(list.map(x => smsRow(x, true)), F === 'skip') : ''}</section>`;
+    const hits = list.filter(smsHitX), fold = !F && !smsQ() && !smsWideMQ.matches && list.length > 10, open = !fold || S.smsSkipOpen;
+    return `<section class="abs-sec"><h3><span style="color:var(--sub)">결석이지만 빠진 학생 ${smsN(list.length, hits.length)}</span>${fold ? `<button type="button" class="sms-fold" data-sfold aria-expanded="${!!open}">${open ? '접기 ▴' : '펼치기 ▾'}</button>` : '<small>빠진 이유</small>'}</h3>${!open ? '' : hits.length ? smsRows(hits.map(x => smsRow(x, true)), F === 'skip') : SMS_NONE}</section>`;
   }
   function smsFirst(c) {           // 1교시 문자 화면에만
     if (c.R !== 1) return { ids: new Set(), html: '' };
@@ -1829,7 +1867,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <div class="who2"><b><button type="button" class="name-btn" data-open="${esc(r.id)}" style="${exd ? 'text-decoration:line-through' : ''}">${esc(r.name)}</button></b><span class="tch-b">${esc(r.teacher)}</span><div class="meta2 num">${esc(r.id)}</div>
         <div><span class="rtag att">1교시 결석 → ${firstLateAt(r)}교시 출석</span>${exd ? `<span class="rtag tch">담임 제외 · 점수 안 들어감</span>${e.reason || e.by ? `<span class="rtag out">${esc((e.reason ? e.reason + ' · ' : '') + (e.by || ''))}</span>` : ''}` : firstDayAt(r) ? `<span class="rtag" style="background:#E8F5EE;color:#166534">첫 등원일 · ${lateMark(r) ? '출결에 지각으로 찍혀 1점' : '점수 안 들어감'}</span>` : '<span class="rtag" style="background:#FFF4E5;color:#9A3412">지각 1점</span>'}</div></div>
         <span class="r-act"><button type="button" class="btn-line" data-smsx="${esc(r.id)}" data-smsxr="1">${exd ? '제외 바꾸기' : '담임 제외'}</button></span></div>`; };
-    return { ids: new Set(list.map(r => r.id)), html: list.length ? `<section class="abs-sec"><h3><span style="color:#9A3412">1교시 결석 후 출석 ${list.length}명 · 지각 1점${fdN ? ` (첫 등원일 ${fdN}명은 점수 없음)` : ''}</span><small style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">문자는 안 가요. 사정이 있으면 담임 제외를 눌러 주세요 <button type="button" class="btn-line" data-sa="flist">명단 복사 · 이미지</button></small></h3>${smsRows(list.map(rowH), S.smsF === 'skip')}</section>` : '' };
+    const hits = list.filter(r => { const e = c.ex[r.id], exd = !!(e && (e.rounds || []).includes(1)); return smsHit(r, ['1교시 결석', `${firstLateAt(r)}교시 출석`, '지각', exd ? `담임 제외 ${e.reason || ''} ${e.by || ''}` : '', firstDayAt(r) ? '첫 등원일' : '']); });
+    return { ids: new Set(list.map(r => r.id)), n: hits.length, html: hits.length ? `<section class="abs-sec"><h3><span style="color:#9A3412">1교시 결석 후 출석 ${smsN(list.length, hits.length)} · 지각 1점${fdN ? ` (첫 등원일 ${fdN}명은 점수 없음)` : ''}</span><small style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">문자는 안 가요. 사정이 있으면 담임 제외를 눌러 주세요 <button type="button" class="btn-line" data-sa="flist">명단 복사 · 이미지</button></small></h3>${smsRows(hits.map(rowH), S.smsF === 'skip')}</section>` : '' };
   }
   function smsRow(x, skip) {
     return `<div class="arow2 sms-r">
@@ -1877,7 +1916,8 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
       </div>`;
     const showN = !F || F === 'new', showSent = !F || F === 'sent', showS = !F || F === 'skip';
     const solo = !!F || !(fs.html || skipped.length);      // 왼쪽 목록만 있으면 한 줄에 두 명
-    $('smsBody').innerHTML = `
+    const fHits = c.fresh.filter(smsHitX), sHits = sentRows.filter(smsHitX);
+    smsPut(`
       <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         ${kb('sent', `${c.R}교시 보낸 학생`, sentRows.length, 'var(--ink, #111)', exN ? `(제외 ${exN})` : '')}
         ${kb('new', '보낸 뒤 새 대상 · 미발송', c.fresh.length, c.fresh.length ? 'var(--late)' : 'var(--mute)')}
@@ -1893,11 +1933,11 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         <button type="button" class="btn-line" data-sa="list">미발송 명단 복사 · 이미지</button>
         <button type="button" class="btn-line" data-sa="csv">미발송 엑셀 저장</button>
         <button type="button" class="btn-dark" data-sa="sent" style="margin-left:auto">추가 발송 완료로 표시 (${c.fresh.length}명)</button>
-      </div>` : ''}
-      ${smsLayout((showN && c.fresh.length ? `<section class="abs-sec"><h3><span style="color:var(--late)">미발송 ${c.fresh.length}명</span><small>보낸 뒤 새로 대상이 된 학생</small></h3>${smsRows(c.fresh.map(x => smsRow(x, false)), solo)}</section>` : '')
-        + (showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${sentRows.length}명</span><small>${exN ? `담임 제외 · 설문 · 첫 등원일 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
-          ${sentRows.length ? smsRows(sentRows.map(sentRow), solo) : '<div style="padding:20px;color:var(--sub)">이 담임 학생은 보낸 명단에 없어요.</div>'}</section>` : ''),
-        showS ? fs.html + smsSkipSec(skipped, F) : '')}`;
+      </div>` : ''}`, smsLayout((showN && c.fresh.length ? `<section class="abs-sec"><h3><span style="color:var(--late)">미발송 ${smsN(c.fresh.length, fHits.length)}</span><small>보낸 뒤 새로 대상이 된 학생</small></h3>${fHits.length ? smsRows(fHits.map(x => smsRow(x, false)), solo) : SMS_NONE}</section>` : '')
+        + (showSent ? `<section class="abs-sec"><h3><span>보낸 명단 ${smsN(sentRows.length, sHits.length)}</span><small>${exN ? `담임 제외 · 설문 · 첫 등원일 ${exN}명 · 점수 안 들어감` : '발송 완료 때 저장된 명단'}</small></h3>
+          ${sentRows.length && !sHits.length ? SMS_NONE : sentRows.length ? smsRows(sHits.map(sentRow), solo) : '<div style="padding:20px;color:var(--sub)">이 담임 학생은 보낸 명단에 없어요.</div>'}</section>` : ''),
+        showS ? fs.html + smsSkipSec(skipped, F) : ''),
+      '보이는 명단만 걸렀어요.' + (c.fresh.length ? ` 복사 · 엑셀 · 추가 발송 완료는 미발송 학생 ${c.fresh.length}명 전체 기준이에요.` : ''));
   }
   $('smsRound').onclick = (e) => { const b = e.target.closest('[data-sr]'); if (!b) return; S.smsR = +b.dataset.sr; renderSms(); };
   $('smsT').onchange = renderSms; $('smsOut').onchange = renderSms;
@@ -5429,6 +5469,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
   $('todayBtn').onclick = () => { S.day = S.today; S.period = currentPeriodIdx(); S.absP = null; load(); };
   function setTab(t) {
     if (!tabAllowed(t)) { const b = [...$('subNav').querySelectorAll('[data-g]')].find(x => tabAllowed(tabKey(x))); if (b && tabKey(b) !== t) return b.click(); }
+    if (t !== S.tab) smsFindClear();
     S.tab = t;
     [['home', 'tabHome', 'viewHome'], ['att', 'tabAtt', 'viewAtt'], ['abs', 'tabAbs', 'viewAbs'], ['srv', 'tabSrv', 'viewSrv'], ['sleep', 'tabSleep', 'viewSleep'], ['edu', 'tabEdu', 'viewEdu'], ['stat', 'tabStat', 'viewStat'], ['rep', 'tabRep', 'viewRep'], ['exam', 'tabExam', 'viewExam'], ['score', 'tabScore', 'viewScore'], ['sch', 'tabSch', 'viewSch'], ['imp', 'tabImp', 'viewImp'], ['left', 'tabLeft', 'viewLeft'], ['kio', 'tabKio', 'viewKio'], ['close', 'tabClose', 'viewClose'], ['letter', 'tabLetter', 'viewLetter'], ['staff', 'tabStaff', 'viewStaff'], ['diary', 'tabDiary', 'viewDiary'], ['duty', 'tabDuty', 'viewDuty'], ['plan', 'tabPlan', 'viewPlan']].forEach(([k, b, v]) => {
       $(b).classList.toggle('on', k === t); $(v).classList.toggle('hidden', k !== t);
@@ -5631,6 +5672,7 @@ tr.sc-x .sc-ab{background:var(--sub);border-color:var(--sub);color:#fff}
         { mode: 'list', at: '#absList .arow2', t: '결석 학생', d: '교시별 출결과 사유가 같이 보여요. 자리에 있으면 [출석으로]를 눌러 바로 고쳐요.' },
         { mode: 'sms', at: '#smsRound', t: '문자 차수', d: '1 · 4 · 7교시, 하루 세 번이에요. 1교시는 2교시 출석을 다 찍은 뒤에 뽑아 주세요.' },
         { mode: 'sms', at: '#smsBody .arow2', t: '학생마다 빼기 · 넣기', d: '학부모님과 통화했거나 사정이 있으면 [담임 제외]를 눌러요. 문자와 교육점수에서 같이 빠져요. 빠진 학생은 옆(좁은 화면은 아래) 목록에서 [발송에 추가]로 넣어요.' },
+        { mode: 'sms', at: '#smsQ', t: '학생 찾기', d: '이름 · 좌석 · 학번 · 담임 · 빠진 이유로 두 명단을 한 번에 찾아요. 보이는 것만 걸러져요. **복사 · 엑셀 · 발송 완료는 항상 전체 명단 기준**이에요.' },
         { mode: 'sms', at: '#smsBody .sms-tpl', t: '문자 문구', d: '눌러서 펼치면 문구를 볼 수 있어요. 고치면 **같은 층 선생님 모두**에게 바뀌어요.' },
         { mode: 'sms', at: ['#smsBody [data-sa="text"]', '#smsBody [data-sa="phones"]'], t: '복사해서 보내기', d: '문구와 연락처를 각각 복사해서 문자 프로그램에 붙여 넣어요.' },
         { mode: 'sms', at: '#smsBody [data-sa="sent"]', t: '발송 완료로 표시', d: '문자를 **실제로 보낸 뒤에** 눌러요. 이 표시로 교육점수를 계산해요. 잘못 누르면 취소할 수 있어요.' },
