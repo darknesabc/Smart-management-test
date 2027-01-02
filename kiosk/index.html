@@ -263,8 +263,13 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
   const isNetErr = (e) => !navigator.onLine || /fetch|network|Failed|Load failed|timeout/i.test(String(e?.message || e));
   // 답이 안 오는 요청에 계속 묶이지 않게 (아이패드가 잠들었다 깨면 요청이 멈춘 채 남을 수 있음)
   const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+  // 잠깐의 오류(인터넷 · 서버가 느림 · 로그인 갱신)인지. true 면 보관했다가 다시 보냄.
+  // 서버 함수가 직접 거절한 것(P0001: 빈 좌석 등)과 값 · 권한 오류(22 · 23 · 42)만 '실패'로 봄
+  // 23505(같은 기록이 이미 들어가는 중) · 1분에 너무 많이 보냄도 잠시 뒤 다시 보내면 됨
+  const isTemp = (e) => e?.code === '23505' || /너무 많이/.test(e?.message || '') || !/^(P0|PT4|22|23|42)/.test(String(e?.code || ''));
   const kstNow = () => new Date(Date.now() + 9 * 3600e3);
   const kstDay = () => kstNow().toISOString().slice(0, 10);
+  const kstDayOf = (ms) => new Date((ms || 0) + 9 * 3600e3).toISOString().slice(0, 10);
   const kstHM = () => kstNow().toISOString().slice(11, 16);
   function curPeriod() { const hm = kstHM(); let p = 0; PT.forEach((x, i) => { if (hm >= x[1]) p = i + 1; }); return p; } // 0 = 1교시 전
 
@@ -272,10 +277,10 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
               cat: 'move', reason: null, ret: null, cs: null, list: [], listSeq: 0, listHtml: null, needList: false, queue: [], busy: false };
   try { S.queue = JSON.parse(ls.get('kioskQ') || '[]'); } catch (e) { S.queue = []; }
   const saveQ = () => ls.set('kioskQ', JSON.stringify(S.queue));
-  // 이 태블릿에서 보낸 시각 (client_id → 시각). 5분을 정확히 세는 데만 쓰고 날이 바뀌면 비움
+  // 이 태블릿에서 누른 시각 (client_id → 시각). 5분을 정확히 세는 데만 쓰고 날이 바뀌면 비움
   let sent = { day: '', at: {} };
   try { const v = JSON.parse(ls.get('kioskSent') || 'null'); if (v && v.at) sent = v; } catch (e) {}
-  function markSent(id) { if (sent.day !== kstDay()) sent = { day: kstDay(), at: {} }; sent.at[id] = Date.now(); ls.set('kioskSent', JSON.stringify(sent)); }
+  function markSent(id, at) { if (sent.day !== kstDay()) sent = { day: kstDay(), at: {} }; sent.at[id] = at || Date.now(); ls.set('kioskSent', JSON.stringify(sent)); }
 
   // ---------- 로그인 ----------
   async function boot() {
@@ -292,7 +297,7 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
       const { data, error } = await db.auth.signInWithPassword({ email, password: pw });
       if (error) throw error;
       showApp(data.session);
-    } catch (e) { $('lmsg').textContent = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : '아이디나 비밀번호를 확인해 주세요.'; }
+    } catch (e) { $('lmsg').textContent = isNetErr(e) ? '인터넷 연결을 확인해 주세요.' : e?.status >= 500 ? '서버가 잠깐 느려요. 잠시 뒤 다시 눌러 주세요.' : '아이디나 비밀번호를 확인해 주세요.'; }
     finally { $('lbtn').disabled = false; }
   });
   $('logoutBtn').addEventListener('click', () => {
@@ -318,13 +323,13 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
 
   async function loadSeats() {
     try {
-      const { data, error } = await db.rpc('kiosk_seats', { p_floor: floorArg() });
+      const { data, error } = await within(db.rpc('kiosk_seats', { p_floor: floorArg() }), 15000);
       if (error) throw error;
       S.floor = data.floor; S.seats = data.seats || [];
       $('floorText').textContent = S.role === 'staff' ? '이동일지' : `${S.floor}층 이동일지`;
       setNet(false); renderAll(); fit(); loadList(); flushQueue();
     } catch (e) {
-      if (isNetErr(e)) { setNet(true); setTimeout(loadSeats, 10000); }
+      if (isTemp(e) && !/로그인/.test(e.message || '')) { setNet(true, !isNetErr(e) || /timeout/i.test(e.message || '')); setTimeout(loadSeats, 10000); }
       else if (/로그인/.test(e.message || '')) { try { await db.auth.signOut({ scope: 'local' }); } catch (x) {} showLogin(e.message); }
       else toast(e.message || '불러오지 못했어요.');
     }
@@ -512,17 +517,21 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
     if (S.busy || !S.queue.some(x => !x.err)) return; S.busy = true;
     let added = false;
     try {
-      for (const it of S.queue.filter(x => !x.err)) {
+      for (const it of S.queue.filter(x => !x.err).sort((a, b) => (a.tries || 0) - (b.tries || 0))) {   // 계속 안 되는 것 하나가 다른 기록을 막지 않게
         try {
-          const { data, error } = await within(db.rpc('kiosk_add', { p_client_id: it.client_id, p_seat: it.seat, p_reason: it.reason, p_return: it.ret, p_note: it.note, p_floor: it.floor }), 15000);
+          // p_ago = 누른 지 몇 초 됐는지 → 서버가 누른 시각으로 저장 (work_step90.sql)
+          const arg = { p_client_id: it.client_id, p_seat: it.seat, p_reason: it.reason, p_return: it.ret, p_note: it.note, p_floor: it.floor };
+          let { error } = await within(db.rpc('kiosk_add', { ...arg, p_ago: Math.min(2e9, Math.max(0, Math.round((Date.now() - (it.at || Date.now())) / 1000))) }), 15000);
+          if (error?.code === 'PGRST202') ({ error } = await within(db.rpc('kiosk_add', arg), 15000));      // 90단계 전 서버
           if (error) throw error;
           S.queue = S.queue.filter(x => x.client_id !== it.client_id); saveQ(); setNet(false);
-          markSent(it.client_id); added = true;
+          markSent(it.client_id, it.at); added = true;
           S.list.unshift({ ...it, can_undo: true });      // 목록을 다시 받기 전까지 보여 줄 것
           if (it.client_id === showFor) done('저장됐어요', it.seat);
         } catch (e) {
-          if (isNetErr(e) || /JWT|token/i.test(e.message || '')) {
-            setNet(true); if (it.client_id === showFor) done('이 태블릿에 보관했어요', '인터넷이 연결되면 자동으로 보내요', '⏳');
+          if (isTemp(e)) {
+            it.tries = (it.tries || 0) + 1; saveQ();
+            setNet(true, !isNetErr(e) || /timeout/i.test(e.message || '')); if (it.client_id === showFor) done('이 태블릿에 보관했어요', '자동으로 다시 보내요. 다시 넣지 않아도 돼요', '⏳');
             break;
           }
           it.err = e.message || '저장하지 못했어요'; saveQ();      // 사유가 잘못됐거나 빈 좌석 등: 다시 보내도 안 됨
@@ -569,7 +578,7 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
       let cs = []; try { cs = JSON.parse(ls.get('kioskCs') || '[]').filter(x => x.day === kstDay()); } catch (e) {}
       S.list = [...cs, ...(data || [])].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
       renderList();
-    } catch (e) { if (seq !== S.listSeq) return; S.needList = true; if (isNetErr(e)) setNet(true); }
+    } catch (e) { if (seq !== S.listSeq) return; S.needList = true; if (isTemp(e)) setNet(true, !isNetErr(e) || /timeout/i.test(e.message || '')); }
   }
   // 넣은 지 몇 분 됐는지. 이 태블릿에서 보낸 시각 → 상담 신청 시각 → 서버가 준 시간(시:분) 순서로 봄
   function ageMin(x) {
@@ -588,7 +597,7 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
       const r = x.kind === 'edu' ? `<span class="e">${esc(x.reason)}</span> · ${esc(x.ret)}교시`
               : x.kind === 'cs' ? `<span class="c">${esc(x.reason)}</span> · ${esc(x.ret)}`
               : `${esc(x.reason === '기타' && x.note ? x.note : x.reason)} · ${x.ret === '복귀안함' ? '복귀안함' : esc(x.ret) + '교시 복귀'}`;
-      const st = x.q ? (x.err ? `<span class="st err" title="${esc(x.err)}">실패</span><button type="button" class="ub" data-drop="${esc(x.client_id)}">지우기</button>` : '<span class="st wait">보내는 중</span>')
+      const st = x.q ? (x.err ? `<span class="st err" title="${esc(x.err)}">실패</span>${kstDayOf(x.at) === kstDay() ? `<button type="button" class="ub" data-again="${esc(x.client_id)}">다시 보내기</button>` : ''}<button type="button" class="ub" data-drop="${esc(x.client_id)}">지우기</button>` : '<span class="st wait">보내는 중</span>')
                : x.can_undo && ageMin(x) < UNDO_MINUTES ? `<button type="button" class="ub" data-undo="${esc(x.client_id)}">취소</button>` : '';
       return `<div class="it"><span class="t">${esc(x.time)}</span><div class="m"><b>${esc(x.seat)}</b><div class="r">${r}</div>${x.err ? `<div class="r" style="color:var(--bad)">${esc(x.err)}</div>` : ''}</div>${st}</div>`;
     }).join('') : `<div class="empty">${LIST_MINUTES ? `최근 ${LIST_MINUTES}분 안에 넣은 기록이 없어요` : '오늘 넣은 기록이 아직 없어요'}</div>`;
@@ -597,14 +606,16 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
   $('list').addEventListener('click', (e) => {
     const u = e.target.closest('[data-undo]'), d = e.target.closest('[data-drop]');
     if (d) { S.queue = S.queue.filter(x => x.client_id !== d.dataset.drop); saveQ(); renderList(); return; }
+    const g = e.target.closest('[data-again]');
+    if (g) { const q = S.queue.find(x => x.client_id === g.dataset.again); if (q && !S.busy) { delete q.err; q.tries = 0; saveQ(); renderList(); flushQueue(q.client_id); } return; }
     if (!u) return;
     const it = S.list.find(x => x.client_id === u.dataset.undo);
     openDlg(`<h3>이 기록을 취소할까요?</h3><dl class="sum"><dt>좌석</dt><dd>${esc(it?.seat)}</dd><dt>사유</dt><dd>${esc(it?.reason)}</dd></dl>
       <div class="btns"><button type="button" class="btn-line" data-x>그대로 두기</button><button type="button" class="btn-primary" id="unOk">취소하기</button></div>`);
     $('unOk').onclick = async () => {
       closeDlg();
-      try { const { error } = await db.rpc('kiosk_undo', { p_client_id: u.dataset.undo }); if (error) throw error; toast('취소했어요.'); }
-      catch (err) { toast(isNetErr(err) ? '인터넷 연결을 확인해 주세요.' : (err.message || '취소하지 못했어요.')); }
+      try { const { error } = await within(db.rpc('kiosk_undo', { p_client_id: u.dataset.undo }), 15000); if (error) throw error; toast('취소했어요.'); }
+      catch (err) { toast(isTemp(err) ? '지금은 취소하지 못했어요. 잠시 뒤 다시 눌러 주세요.' : (err.message || '취소하지 못했어요.')); }
       loadList();
     };
   });
@@ -622,7 +633,9 @@ textarea{display:block;width:100%;margin-top:7px;height:44px;border:1px solid #D
   }
   let toastT;
   function toast(m) { const t = $('toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), 3500); }
-  function setNet(off) { if ($('net').classList.contains('hidden') === !off) return; $('net').classList.toggle('hidden', !off); fitSoon(); }
+  function setNet(off, slow) {
+    if (off) $('net').textContent = (slow ? '서버가 잠깐 느려요.' : '인터넷 연결이 끊겼어요.') + ' 넣은 기록은 이 태블릿에 보관했다가 자동으로 보내요. 다시 넣지 마세요.';
+    if ($('net').classList.contains('hidden') === !off) return; $('net').classList.toggle('hidden', !off); fitSoon(); }
 
   // 1분 동안 아무것도 안 하면 고르던 내용을 지움 (다음 학생이 이어서 쓰지 않게)
   let idleT;
